@@ -145,7 +145,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
 
   if (command === "/helpadmin") {
     await sendMessage(env, chatId,
-      "👑 V-Stream admin commands\n\n" +
+      "👑 V-Stream admin commands\n\n" +\n      "🎓 COURSES\n/courses – manage courses, channels, welcome media and plans\n/addcourse – create a course\n\n" +
       "👥 MEMBERS & PAYMENTS\n" +
       "/users [PAGE] – browse registered members\n" +
       "/search QUERY – search by name, username or Telegram ID\n" +
@@ -352,7 +352,10 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
       "SELECT cc.channel_id, cc.channel_title, c.id AS course_id, c.name AS course_name FROM course_channels cc JOIN courses c ON c.id=cc.course_id WHERE cc.active=1 ORDER BY c.id"
     ).all();
     const channels = configured.results || [];
-    if (!channels.length && env.CHANNEL_ID) channels.push({channel_id:String(env.CHANNEL_ID),course_id:null,course_name:"General"});
+    if (!channels.length && env.CHANNEL_ID) {
+      const general = await env.DB.prepare("SELECT id FROM courses WHERE name='General'").first();
+      channels.push({channel_id:String(env.CHANNEL_ID),course_id:general?.id || null,course_name:"General"});
+    }
     if (!channels.length) {
       await sendMessage(env, chatId, "No channels are configured. Use /courses → open a course → Add channel. New courses do not need a Cloudflare CHANNEL_ID secret.");
       return true;
@@ -365,7 +368,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
         const member = await telegramCall(env, "getChatMember", {chat_id:item.channel_id,user_id:me.id});
         const admin = member.status === "creator" || member.status === "administrator";
         const post = admin && (member.status === "creator" || member.can_post_messages !== false);
-        const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=? AND source_channel_id=?").bind(item.course_id, String(item.channel_id)).first();
+        const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=?").bind(item.course_id).first();
         lines.push("🎓 "+item.course_name+"\nChannel: "+(channel.title || item.channel_title || channel.id)+" ("+channel.id+")\nBot: "+member.status+" · Admin: "+(admin?"yes":"no")+" · Post: "+(post?"yes":"no")+"\nIndexed videos: "+(count?.n || 0));
       } catch (error) {
         lines.push("🎓 "+item.course_name+"\nChannel ID: "+item.channel_id+"\n❌ "+String(error.message || error).slice(0,180));
