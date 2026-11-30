@@ -1,7 +1,7 @@
 import { sendMessage, sendVideo, telegramCall } from "./telegram-api.js";
 import { createManualPaymentRequest } from "./payments.js";
 
-const home = id => ({ reply_markup: { inline_keyboard: [[{text:"🎓 Choose another plan",callback_data:"member:courses"}],[{text:"❓ Help",callback_data:"help"}]] } });
+const home = id => ({ reply_markup: { inline_keyboard: [[{text:"📦 Choose another plan",callback_data:"member:courses"}],[{text:"❓ Help",callback_data:"help"}]] } });
 const money = n => "₹" + (Number(n || 0) / 100).toFixed(2);
 const esc = value => String(value || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const trialLimit = env => {
@@ -13,8 +13,8 @@ export async function sendCourseList(env, chatId) {
   const r=await env.DB.prepare("SELECT id,name,description FROM courses WHERE active=1 ORDER BY id").all();
   const rows=r.results || [];
   if (!rows.length) return sendMessage(env,chatId,"🎓 No plans are available right now. Please check back later.");
-  const buttons=rows.map(c=>[{text:"🎓 "+String(c.name).slice(0,55),callback_data:"member:course:"+c.id}]);
-  await sendMessage(env,chatId,"🎓 <b>CHOOSE YOUR PLAN</b>\n\n<blockquote>Select a plan to view its video library, free trial and subscription options.</blockquote>",{parse_mode:"HTML",reply_markup:{inline_keyboard:buttons}});
+  const buttons=rows.map(c=>[{text:"📦 "+String(c.name).slice(0,55),callback_data:"member:course:"+c.id}]);
+  await sendMessage(env,chatId,"📦 <b>CHOOSE YOUR PLAN</b>\n\n<blockquote>Select a plan to view its video library, free trial and subscription options.</blockquote>",{parse_mode:"HTML",reply_markup:{inline_keyboard:buttons}});
 }
 
 async function selectedCourse(env,userId) {
@@ -30,11 +30,11 @@ async function showCourse(env,chatId,userId,id) {
     .bind(String(userId),id).run();
   const trial=await env.DB.prepare("SELECT remaining FROM course_trials WHERE telegram_id=? AND course_id=?").bind(String(userId),id).first();
   const remaining=trial ? trial.remaining : trialLimit(env);
-  const caption="🎓 <b>"+esc(c.name)+"</b>\n\n<blockquote>"+esc(c.description || "Explore this plan library.")+"</blockquote>\n\n🎁 <b>Trial videos left:</b> "+remaining;
+  const caption="📦 <b>"+esc(c.name)+"</b>\n\n<blockquote>"+esc(c.description || "Explore this plan library.")+"</blockquote>\n\n🎁 <b>Trial videos left:</b> "+remaining;
   const buttons=[
     [{text:"🎁 Trial Videos",callback_data:"member:trial:"+id},{text:"💳 Subscription",callback_data:"member:plans:"+id}],
     [{text:"🎲 Random Video",callback_data:"member:random:"+id},{text:"👑 My Subscriptions",callback_data:"member:subs:"+id}],
-    [{text:"🎓 Switch Plan",callback_data:"member:courses"},{text:"❓ Help",callback_data:"help"}]
+    [{text:"📦 Switch Plan",callback_data:"member:courses"},{text:"❓ Help",callback_data:"help"}]
   ];
   if (c.welcome_media_file_id) {
     const method=c.welcome_media_type==="photo"?"sendPhoto":c.welcome_media_type==="animation"?"sendAnimation":"sendVideo";
@@ -104,7 +104,7 @@ async function plans(env,chatId,courseId) {
 async function subscriptions(env,chatId,userId) {
   const r=await env.DB.prepare("SELECT s.plan_name,s.expires_at,c.name AS course_name FROM subscriptions s LEFT JOIN courses c ON c.id=s.course_id WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>datetime('now') ORDER BY s.expires_at").bind(String(userId)).all();
   const rows=r.results || [];
-  return sendMessage(env,chatId,rows.length ? "👑 <b>YOUR ACTIVE SUBSCRIPTIONS</b>\n\n"+rows.map(x=>"📦 <b>"+esc(x.course_name || "Plan")+"</b>\n📦 "+esc(x.plan_name)+"\n⏳ Expires: "+esc(x.expires_at)+" UTC").join("\n\n") : "No active subscriptions yet.",{...home(),parse_mode:"HTML"});
+  return sendMessage(env,chatId,rows.length ? "👑 <b>YOUR ACTIVE SUBSCRIPTIONS</b>\n\n"+rows.map(x=>"📦 <b>"+esc(x.course_name || "Plan")+"</b>\n💳 Subscription: "+esc(x.plan_name)+"\n⏳ Expires: "+esc(x.expires_at)+" UTC").join("\n\n") : "No active subscriptions yet.",{...home(),parse_mode:"HTML"});
 }
 
 async function purchase(env,chatId,userId,planId) {
@@ -113,7 +113,7 @@ async function purchase(env,chatId,userId,planId) {
     const amount=(request.plan.amount_paise/100).toFixed(2);
     const uri="upi://pay?pa="+encodeURIComponent(request.upiId)+"&pn="+encodeURIComponent(request.payeeName)+"&am="+encodeURIComponent(amount)+"&cu=INR&tn="+encodeURIComponent("V-Stream request #"+request.id);
     const qr="https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data="+encodeURIComponent(uri);
-    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"📲 <b>SUBSCRIPTION PAYMENT</b>\n\n📦 Selected plan: <b>"+esc(request.course.name)+"</b>\n💳 Subscription option: <b>"+esc(request.plan.name)+"</b>\n💰 Amount: <b>₹"+amount+"</b>\n🧾 Request: #"+request.id+"\n\n<blockquote>Scan with your UPI app. Verify the payee and amount before paying. Never share your UPI PIN or OTP.</blockquote>",parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[{text:"⬅️ Back to plans",callback_data:"member:plans:"+request.course.id}]]}});
+    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"📲 <b>SUBSCRIPTION PAYMENT</b>\n\n📦 Selected plan: <b>"+esc(request.course.name)+"</b>\n💳 Subscription option: <b>"+esc(request.plan.name)+"</b>\n💰 Amount: <b>₹"+amount+"</b>\n🧾 Request: #"+request.id+"\n\n<blockquote>Scan with your UPI app. Verify the payee and amount before paying. Never share your UPI PIN or OTP.</blockquote>",parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[{text:"⬅️ Back to subscription options",callback_data:"member:plans:"+request.course.id}]]}});
   } catch(e) {
     console.error("Plan payment request failed:",e);
     return sendMessage(env,chatId,"Payment request could not be started. Please contact the administrator.");
@@ -153,9 +153,9 @@ export async function handleCourseMemberCallback(query,env) {
 
 export async function handleCourseMemberText(message,env) {
   const text=String(message.text || "").trim();
-  if (!["🎲 Random Video","👑 My Subscription","🎁 Trial Videos","💳 Subscription","🎓 Choose Plan","🎓 Choose Course"].includes(text)) return false;
+  if (!["🎲 Random Video","👑 My Subscription","🎁 Trial Videos","💳 Subscription","📦 Choose Plan","📦 Choose Plan"].includes(text)) return false;
   const chatId=message.chat.id,userId=String(message.from.id);
-  if (text==="🎓 Choose Plan" || text==="🎓 Choose Course") { await sendCourseList(env,chatId); return true; }
+  if (text==="📦 Choose Plan" || text==="📦 Choose Plan") { await sendCourseList(env,chatId); return true; }
   const c=await selectedCourse(env,userId);
   if (!c) { await sendCourseList(env,chatId); return true; }
   if (text==="🎲 Random Video") await random(env,chatId,userId,c.id);
