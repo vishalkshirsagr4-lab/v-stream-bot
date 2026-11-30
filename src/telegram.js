@@ -103,12 +103,16 @@ export async function handleMessage(message, env) {
   }
 
   if (/^[A-Z0-9]{8,30}$/i.test(text)) {
-    const session = await env.DB.prepare(
-      "SELECT payment_id FROM payment_utr_sessions WHERE telegram_id=?"
-    ).bind(userId).first();
-    if (session) {
-      await env.DB.prepare("DELETE FROM payment_utr_sessions WHERE telegram_id=?").bind(userId).run();
-      return submitManualUtr(env, userId, String(session.payment_id), text, chatId);
+    const sessions = await env.DB.prepare(
+      "SELECT payment_id FROM payment_utr_sessions_multi WHERE telegram_id=? ORDER BY updated_at DESC"
+    ).bind(userId).all();
+    const pendingSessions = sessions.results || [];
+    if (pendingSessions.length === 1) {
+      return submitManualUtr(env, userId, String(pendingSessions[0].payment_id), text, chatId);
+    }
+    if (pendingSessions.length > 1) {
+      return sendMessage(env, chatId,
+        "You have multiple payment requests. Submit this UTR with the correct request ID using:\n/utr REQUEST_ID UTR_NUMBER");
     }
   }
 
@@ -143,8 +147,8 @@ export async function handleCallback(query, env) {
     ).bind(paymentId, userId).first();
     if (!payment) return sendMessage(env, chatId, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
     await env.DB.prepare(
-      "INSERT INTO payment_utr_sessions(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
-      "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=excluded.updated_at"
+      "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
+      "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
     ).bind(userId, paymentId).run();
     return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to course plans",callback_data:"member:plans:"+payment.course_id}]]}});
   }

@@ -1,13 +1,14 @@
 import { sendMessage, telegramCall } from "./telegram-api.js";
+import { isOwner } from "./auth.js";
 
-const owner = (id, env) => (env.ADMIN_IDS || "").split(",").map(x => x.trim()).includes(String(id));
+const owner = isOwner;
 const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
 
 async function dashboard(env, chatId) {
   const rows = await env.DB.prepare("SELECT c.id,c.name,c.active,(SELECT COUNT(*) FROM course_channels cc WHERE cc.course_id=c.id AND cc.active=1) AS channels,(SELECT COUNT(*) FROM plans p WHERE p.course_id=c.id AND p.active=1) AS plans,(SELECT COUNT(*) FROM videos v WHERE v.course_id=c.id) AS videos FROM courses c ORDER BY c.id").all();
   const courses = rows.results || [];
   const buttons = [[{text:"➕ Add course",callback_data:"course:add"}]];
-  for (const c of courses) buttons.push([{text:(c.active ? "🟢 " : "⚪ ") + c.name + " · " + c.channels + " channels · " + c.videos + " videos",callback_data:"course:view:"+c.id}]);
+  for (const c of courses) buttons.push([{text:(c.active ? "🟢 " : "⚪ ") + String(c.name).slice(0,22) + " · " + c.channels + "ch · " + c.videos + "v",callback_data:"course:view:"+c.id}]);
   await sendMessage(env, chatId, "🎓 COURSE CONTROL CENTER\n\nManage course channels, plans, welcome media and availability here. Changes are stored in D1; no per-course Cloudflare secrets are needed.", kb(buttons));
 }
 
@@ -27,7 +28,7 @@ async function viewCourse(env, chatId, id) {
     [{text:"✏️ Rename",callback_data:"course:rename:"+id},{text:"📝 Description",callback_data:"course:desc:"+id}],
     [{text:"🖼 Set/update welcome media",callback_data:"course:welcome:"+id},{text:"🗑 Clear welcome",callback_data:"course:welcomeclear:"+id}],
     [{text:c.active ? "⏸ Disable course" : "▶️ Enable course",callback_data:"course:toggle:"+id}],
-    [{text:"🗑 Delete course",callback_data:"course:delete:"+id}],
+    [{text:"📦 Archive course",callback_data:"course:delete:"+id}],
     [{text:"⬅️ All courses",callback_data:"course:list"}]
   ];
   await sendMessage(env, chatId, "🎓 "+c.name+"\n\n"+(c.description || "No description")+
@@ -202,7 +203,7 @@ export async function handleCourseAdminCallback(query, env) {
   if (action==="channelremove") {
     const rowId=id, courseId=Number(p[3]);
     if (!Number.isInteger(courseId) || courseId<1) return true;
-    await env.DB.prepare("DELETE FROM course_channels WHERE id=? AND course_id=?").bind(rowId,courseId).run();
+    await env.DB.prepare("UPDATE course_channels SET active=0 WHERE id=? AND course_id=?").bind(rowId,courseId).run();
     await viewCourse(env,chatId,courseId); return true;
   }
   if (action==="plantoggle") {

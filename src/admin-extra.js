@@ -1,4 +1,5 @@
 import { sendMessage, telegramCall } from "./telegram-api.js";
+import { isOwner } from "./auth.js";
 
 export async function handleAdminExtraMessage(message, env) {
   if (!message.from || !message.chat || message.chat.type !== "private") return false;
@@ -121,7 +122,7 @@ export async function handleAdminExtraCommand(message, env, command, args) {
 
 export async function handleAdminExtraCallback(query, env) {
   const adminId = String(query.from && query.from.id || "");
-  if (!adminId || !(env.ADMIN_IDS || "").split(",").map(x => x.trim()).includes(adminId)) return false;
+  if (!adminId || !isOwner(adminId, env)) return false;
   const data = String(query.data || "");
   const chatId = query.message && query.message.chat && query.message.chat.id;
   if (!chatId) return false;

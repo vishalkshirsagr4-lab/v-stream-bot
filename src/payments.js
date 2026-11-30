@@ -1,4 +1,5 @@
 import { sendMessage } from "./telegram-api.js";
+import { getAdminIds } from "./auth.js";
 
 export async function createManualPaymentRequest(env, telegramId, planId) {
   if (!env.UPI_ID || !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(env.UPI_ID)) {
@@ -79,7 +80,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     { text: "✅ Approve", callback_data: "payreview:approve:" + requestId },
     { text: "❌ Reject", callback_data: "payreview:reject:" + requestId }
   ]] } };
-  const admins = (env.ADMIN_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d+$/.test(x));
+  const admins = getAdminIds(env);
   for (const adminId of admins) {
     try { await sendMessage(env, adminId, card, markup); }
     catch (error) { console.error("Could not notify payment admin:", adminId, error); }
