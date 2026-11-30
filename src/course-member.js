@@ -9,7 +9,7 @@ export async function sendCourseList(env, chatId) {
   const r=await env.DB.prepare("SELECT id,name,description FROM courses WHERE active=1 ORDER BY id").all();
   const rows=r.results || [];
   if (!rows.length) return sendMessage(env,chatId,"🎓 No courses are available right now. Please check back later.");
-  const buttons=rows.map(c=>[{text:"🎓 "+c.name,callback_data:"member:course:"+c.id}]);
+  const buttons=rows.map(c=>[{text:"🎓 "+String(c.name).slice(0,55),callback_data:"member:course:"+c.id}]);
   await sendMessage(env,chatId,"🎓 <b>CHOOSE YOUR COURSE</b>\n\n<blockquote>Select a course to view its video library, free trial and subscription plans.</blockquote>",{parse_mode:"HTML",reply_markup:{inline_keyboard:buttons}});
 }
 
@@ -163,7 +163,7 @@ export async function handleCourseMemberText(message,env) {
 
 export async function handleCourseChannelPost(message,env) {
   const channelId=String(message.chat.id);
-  const mapping=await env.DB.prepare("SELECT course_id FROM course_channels WHERE channel_id=? AND active=1").bind(channelId).first();
+  const mapping=await env.DB.prepare("SELECT cc.course_id FROM course_channels cc JOIN courses c ON c.id=cc.course_id WHERE cc.channel_id=? AND cc.active=1 AND c.active=1").bind(channelId).first();
   let courseId=mapping?.course_id;
   if (!courseId && env.CHANNEL_ID && channelId===String(env.CHANNEL_ID)) {
     const general=await env.DB.prepare("SELECT id FROM courses WHERE name='General' AND active=1").first();
