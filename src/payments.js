@@ -72,7 +72,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     "🔗 Username: " + username + "\\n" +
     "🆔 Telegram ID: " + telegramId + "\\n\\n" +
     "📦 Plan: " + (payment && payment.course_name || "Unknown") + "\\n" +
-    "📦 Purchased plan: " + (payment && payment.plan_name || "Unknown") + "\\n" +
+    "💳 Subscription option: " + (payment && payment.plan_name || "Unknown") + "\\n" +
     "💰 Amount: ₹" + (payment ? (payment.amount_paise / 100).toFixed(2) : "Unknown") + "\\n" +
     "📅 Duration: " + (payment ? payment.duration_days + " days" : "Unknown") + "\\n" +
     "🏷 UTR: " + utr;
