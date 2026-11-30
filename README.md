@@ -9,7 +9,10 @@ A Telegram video-library bot built on **Cloudflare Workers + D1 + Telegram Bot A
 - Five free trial deliveries per Telegram account.
 - Videos indexed automatically from new posts in your Telegram channel.
 - Random video delivery requires an active subscription.
-- Multi-course catalogue with multiple channel sources per course, configured from Telegram admin buttons.\n- Course-specific welcome media, descriptions, subscription plans and enable/disable controls.\n- Per-course trials and subscriptions; one Telegram user can hold subscriptions to several courses.\n- Admins can update/disable channels and plans, edit course details and welcome media, or soft-disable a course without deleting historical records.
+- Multi-course catalogue with multiple channel sources per course, configured from Telegram admin buttons.
+- Course-specific welcome media, descriptions, subscription plans and enable/disable controls.
+- Per-course trials and subscriptions; one Telegram user can hold subscriptions to several courses.
+- Admins can update/disable channels and plans, edit course details and welcome media, or soft-disable a course without deleting historical records.
 - Manual UPI payment instructions and UTR submission by the buyer.
 - Owner verifies the actual bank credit before approving a payment; the bot never activates from a UTR or screenshot alone.
 - Owner commands for statistics, plans, user messages, broadcasts, moderation, video catalogue and complimentary access.
