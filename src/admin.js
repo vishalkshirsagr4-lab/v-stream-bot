@@ -370,7 +370,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
         const admin = member.status === "creator" || member.status === "administrator";
         const post = admin && (member.status === "creator" || member.can_post_messages !== false);
         const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=?").bind(item.course_id).first();
-        lines.push("🎓 "+item.course_name+"\nChannel: "+(channel.title || item.channel_title || channel.id)+" ("+channel.id+")\nBot: "+member.status+" · Admin: "+(admin?"yes":"no")+" · Post: "+(post?"yes":"no")+"\nIndexed videos: "+(count?.n || 0));
+        lines.push("📦 "+item.course_name+"\nChannel: "+(channel.title || item.channel_title || channel.id)+" ("+channel.id+")\nBot: "+member.status+" · Admin: "+(admin?"yes":"no")+" · Post: "+(post?"yes":"no")+"\nIndexed videos: "+(count?.n || 0));
       } catch (error) {
         lines.push("🎓 "+item.course_name+"\nChannel ID: "+item.channel_id+"\n❌ "+String(error.message || error).slice(0,180));
       }
