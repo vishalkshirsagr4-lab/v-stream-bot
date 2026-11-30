@@ -2,6 +2,7 @@ import { sendMessage, telegramCall } from "./telegram-api.js";
 import { handleManualPaymentAdminCommand } from "./manual-payment-admin.js";
 import { handleAdminExtraCommand, handleAdminExtraMessage } from "./admin-extra.js";
 import { handleCourseAdminCommand, handleCourseAdminMessage } from "./course-admin.js";
+import { isOwner, getAdminIds } from "./auth.js";
 
 
 const ADMIN_COMMANDS = [
@@ -113,8 +114,7 @@ export async function handleAdminMessage(message, env) {
 }
 
 export function isAdmin(userId, env) {
-  return (env.ADMIN_IDS || "").split(",").map(function (id) { return id.trim(); })
-    .filter(Boolean).includes(String(userId));
+  return isOwner(userId, env);
 }
 
 export async function handleAdminCommand(message, env, command, args, rawText) {
