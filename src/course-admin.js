@@ -29,6 +29,7 @@ async function viewCourse(env, chatId, id) {
     [{text:"🖼 Set/update welcome media",callback_data:"course:welcome:"+id},{text:"🗑 Clear welcome",callback_data:"course:welcomeclear:"+id}],
     [{text:c.active ? "⏸ Disable course" : "▶️ Enable course",callback_data:"course:toggle:"+id}],
     [{text:"📦 Archive course",callback_data:"course:delete:"+id}],
+    [{text:"🗑 Delete permanently",callback_data:"course:deleteconfirm:"+id}],
     [{text:"⬅️ All courses",callback_data:"course:list"}]
   ];
   await sendMessage(env, chatId, "🎓 "+c.name+"\n\n"+(c.description || "No description")+
@@ -217,11 +218,67 @@ export async function handleCourseAdminCallback(query, env) {
     await viewCourse(env,chatId,id); return true;
   }
   if (action==="delete") {
-    const result=await env.DB.prepare("UPDATE courses SET active=0,updated_at=datetime('now') WHERE id=?").bind(id).run();
+    await env.DB.prepare("UPDATE courses SET active=0,updated_at=datetime('now') WHERE id=?").bind(id).run();
     await env.DB.prepare("UPDATE course_channels SET active=0 WHERE course_id=?").bind(id).run();
     await env.DB.prepare("UPDATE plans SET active=0 WHERE course_id=?").bind(id).run();
-    await sendMessage(env,chatId,"Course disabled. Historical payments, subscriptions and video records are preserved. You can re-enable it from the course list.");
+    await sendMessage(env,chatId,"📦 Course archived. It is hidden from users; historical payments, subscriptions and videos are preserved. You can re-enable it from the course list.");
     await dashboard(env,chatId); return true;
+  }
+  if (action==="deleteconfirm") {
+    const course=await env.DB.prepare("SELECT id,name FROM courses WHERE id=?").bind(id).first();
+    if (!course) { await sendMessage(env,chatId,"Course not found."); return true; }
+    const history=await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.course_id=? OR pl.course_id=?"
+    ).bind(id,id).first();
+    const subs=await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM subscriptions s LEFT JOIN payments p ON p.id=s.payment_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE s.course_id=? OR p.course_id=? OR pl.course_id=?"
+    ).bind(id,id,id).first();
+    if (Number(history?.n || 0)>0 || Number(subs?.n || 0)>0) {
+      await sendMessage(env,chatId,"⚠️ This course has payment or subscription history. Permanent deletion is blocked to protect financial records. Use Archive course instead; it hides the course from users and preserves history.");
+      await viewCourse(env,chatId,id); return true;
+    }
+    await sendMessage(env,chatId,"⚠️ Permanently delete <b>"+String(course.name).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</b>? This removes its videos, channels, plans and trial balances. This cannot be undone.",{
+      parse_mode:"HTML",
+      reply_markup:{inline_keyboard:[
+        [{text:"🗑 Yes, delete permanently",callback_data:"course:deletefinal:"+id}],
+        [{text:"Cancel",callback_data:"course:deletecancel:"+id}]
+      ]}
+    });
+    return true;
+  }
+  if (action==="deletecancel") {
+    await viewCourse(env,chatId,id); return true;
+  }
+  if (action==="deletefinal") {
+    const course=await env.DB.prepare("SELECT id,name FROM courses WHERE id=?").bind(id).first();
+    if (!course) { await sendMessage(env,chatId,"Course not found."); return true; }
+    const history=await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.course_id=? OR pl.course_id=?"
+    ).bind(id,id).first();
+    const subs=await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM subscriptions s LEFT JOIN payments p ON p.id=s.payment_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE s.course_id=? OR p.course_id=? OR pl.course_id=?"
+    ).bind(id,id,id).first();
+    if (Number(history?.n || 0)>0 || Number(subs?.n || 0)>0) {
+      await sendMessage(env,chatId,"Permanent deletion blocked: payment or subscription history exists. Archive this course instead.");
+      await viewCourse(env,chatId,id); return true;
+    }
+    try {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM user_course_selection WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM course_trials WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM admin_course_sessions WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM course_channels WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM videos WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM plans WHERE course_id=?").bind(id),
+        env.DB.prepare("DELETE FROM courses WHERE id=?").bind(id)
+      ]);
+      await sendMessage(env,chatId,"🗑 Course permanently deleted. Its videos, channel mappings, plans and trial balances were removed.");
+      await dashboard(env,chatId);
+    } catch (e) {
+      console.error("Permanent course deletion failed:",e);
+      await sendMessage(env,chatId,"Could not permanently delete this course because related records still exist. The course has not been intentionally archived; review the database references and use Archive course to hide it safely.");
+    }
+    return true;
   }
   return true;
 }
