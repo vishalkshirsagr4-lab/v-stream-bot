@@ -22,10 +22,10 @@ async function viewCourse(env, chatId, id) {
   const planText = planRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
   const buttons = [
     [{text:"➕ Add channel",callback_data:"course:channel:"+id},{text:"➕ Add plan",callback_data:"course:plan:"+id}],
-    ...channelRows.map(x=>[{text:"🗑 Remove "+(x.channel_title || x.channel_id).slice(0,35),callback_data:"course:channelremove:"+x.id+":"+id}]),
-    ...planRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+x.name.slice(0,35),callback_data:"course:plantoggle:"+x.id+":"+id}]),
+    ...channelRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+(x.channel_title || x.channel_id).slice(0,28),callback_data:"course:channeltoggle:"+x.id+":"+id},{text:"🗑",callback_data:"course:channelremove:"+x.id+":"+id}]),
+    ...planRows.map(x=>[{text:"✏️ "+x.name.slice(0,28),callback_data:"course:planedit:"+x.id+":"+id},{text:(x.active ? "⏸" : "▶️"),callback_data:"course:plantoggle:"+x.id+":"+id}]),
     [{text:"✏️ Rename",callback_data:"course:rename:"+id},{text:"📝 Description",callback_data:"course:desc:"+id}],
-    [{text:"🖼 Set welcome media",callback_data:"course:welcome:"+id}],
+    [{text:"🖼 Set/update welcome media",callback_data:"course:welcome:"+id},{text:"🗑 Clear welcome",callback_data:"course:welcomeclear:"+id}],
     [{text:c.active ? "⏸ Disable course" : "▶️ Enable course",callback_data:"course:toggle:"+id}],
     [{text:"🗑 Delete course",callback_data:"course:delete:"+id}],
     [{text:"⬅️ All courses",callback_data:"course:list"}]
@@ -109,6 +109,18 @@ export async function handleCourseAdminMessage(message, env) {
     await sendMessage(env,chatId,"✅ Subscription plan added.",kb([[{text:"➕ Add another plan",callback_data:"course:plan:"+s.course_id}],[{text:"⚙️ Course settings",callback_data:"course:view:"+s.course_id}]]));
     return true;
   }
+  if (s.stage==="plan_edit") {
+    const parts=text.split("|").map(x=>x.trim());
+    const price=Number(parts[1]), days=Number(parts[2]), planId=Number(s.draft_name);
+    if (parts.length!==3 || !parts[0] || !Number.isFinite(price) || price<=0 || price>1000000 || !Number.isInteger(days) || days<1 || days>3650 || !Number.isInteger(planId)) {
+      await sendMessage(env,chatId,"Use: Plan name | price in ₹ | duration in days"); return true;
+    }
+    await env.DB.prepare("UPDATE plans SET name=?,amount_paise=?,duration_days=? WHERE id=? AND course_id=?")
+      .bind(parts[0].slice(0,50),Math.round(price*100),days,planId,s.course_id).run();
+    await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
+    await sendMessage(env,chatId,"✅ Plan updated.",kb([[{text:"⚙️ Course settings",callback_data:"course:view:"+s.course_id}]]));
+    return true;
+  }
   if (s.stage==="rename" || s.stage==="description") {
     if (!text || text.startsWith("/")) { await sendMessage(env,chatId,"Send the new text, or /cancelcourse."); return true; }
     const column=s.stage==="rename" ? "name" : "description";
@@ -163,6 +175,24 @@ export async function handleCourseAdminCallback(query, env) {
     const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new course name.",description:"Send the new course description.",welcome:"Send the welcome photo, GIF or video."}[action];
     await sendMessage(env,chatId,prompt);
     return true;
+  }
+  if (action==="planedit") {
+    const planId=id, courseId=Number(p[3]);
+    if (!Number.isInteger(courseId) || courseId<1) return true;
+    await env.DB.prepare("INSERT INTO admin_course_sessions(admin_id,stage,course_id,draft_name,updated_at) VALUES (?,'plan_edit',?,?,datetime('now')) ON CONFLICT(admin_id) DO UPDATE SET stage='plan_edit',course_id=excluded.course_id,draft_name=excluded.draft_name,updated_at=datetime('now')")
+      .bind(adminId,courseId,String(planId)).run();
+    await sendMessage(env,chatId,"Send updated plan details as: Name | price in ₹ | duration in days");
+    return true;
+  }
+  if (action==="channeltoggle") {
+    const channelRowId=id, courseId=Number(p[3]);
+    if (!Number.isInteger(courseId) || courseId<1) return true;
+    await env.DB.prepare("UPDATE course_channels SET active=CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id=? AND course_id=?").bind(channelRowId,courseId).run();
+    await viewCourse(env,chatId,courseId); return true;
+  }
+  if (action==="welcomeclear") {
+    await env.DB.prepare("UPDATE courses SET welcome_media_type=NULL,welcome_media_file_id=NULL,welcome_text=NULL,updated_at=datetime('now') WHERE id=?").bind(id).run();
+    await viewCourse(env,chatId,id); return true;
   }
   if (action==="channelremove") {
     const rowId=id, courseId=Number(p[3]);
