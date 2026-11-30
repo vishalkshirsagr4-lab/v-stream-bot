@@ -4,6 +4,8 @@ import { createManualPaymentRequest, submitManualUtr } from "./payments.js";
 import { handleAdminCommand, handleAdminMessage, setChatCommands, isAdmin } from "./admin.js";
 import { handlePaymentReviewCallback } from "./manual-payment-admin.js";
 import { handleAdminExtraCallback } from "./admin-extra.js";
+import { handleCourseAdminCallback } from "./course-admin.js";
+import { sendCourseList, handleCourseMemberCallback, handleCourseMemberText, handleCourseChannelPost } from "./course-member.js";
 
 const HELP_TEXT =
   "🎬 V-Stream — Member Commands\n\n" +
@@ -24,13 +26,10 @@ function trialLimit(env) {
 
 function welcomeMarkup(env) {
   const keyboard = [
-    [{ text: "❓ Help", callback_data: "help" }, { text: "🎁 Trial – 5 Videos", callback_data: "trial" }],
-    [{ text: "💳 Subscription", callback_data: "plans" }, { text: "🎲 Random Video", callback_data: "random" }]
+    [{ text: "🎓 Choose Course", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
   const developerUsername = String(env.DEVELOPER_USERNAME || "").trim().replace(/^@/, "");
-  if (developerUsername) {
-    keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
-  }
+  if (developerUsername) keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
   return { inline_keyboard: keyboard };
 }
 
@@ -47,7 +46,7 @@ function replyKeyboard() {
     keyboard: [
       [{ text: "🎲 Random Video" }, { text: "👑 My Subscription" }],
       [{ text: "🎁 Trial Videos" }, { text: "💳 Subscription" }],
-      [{ text: "❓ Help" }]
+      [{ text: "🎓 Choose Course" }, { text: "❓ Help" }]
     ],
     resize_keyboard: true,
     is_persistent: true
@@ -60,27 +59,20 @@ async function sendWelcome(env, chatId) {
   ).first();
   const welcomeText = saved && saved.welcome_text
     ? saved.welcome_text
-    : "🎬 Welcome to V-Stream!\\n\\nExplore the available videos and choose an option below.";
+    : "🎬 Welcome to V-Stream!\n\nChoose a course to explore its video library and subscription plans.";
   const markup = { reply_markup: welcomeMarkup(env) };
-
   if (saved && saved.media_file_id) {
     const method = saved.media_type === "photo" ? "sendPhoto" : saved.media_type === "animation" ? "sendAnimation" : "sendVideo";
     const field = saved.media_type === "photo" ? "photo" : saved.media_type === "animation" ? "animation" : "video";
     const payload = { chat_id: chatId, [field]: saved.media_file_id };
-    if (welcomeText.length <= 1024) {
-      payload.caption = welcomeText;
-      payload.reply_markup = markup.reply_markup;
-    }
-    try {
-      await telegramCall(env, method, payload);
-      await sendMessage(env, chatId, "📋 Member menu", { reply_markup: replyKeyboard() });
-      return;
-    } catch (error) {
-      console.error("Welcome media could not be sent; falling back to text:", error);
-    }
+    if (welcomeText.length <= 1024) { payload.caption = welcomeText; payload.reply_markup = markup.reply_markup; }
+    try { await telegramCall(env, method, payload); }
+    catch (error) { console.error("Welcome media could not be sent; falling back to text:", error); await sendMessage(env, chatId, welcomeText, markup); }
+  } else {
+    await sendMessage(env, chatId, welcomeText, markup);
   }
-  await sendMessage(env, chatId, welcomeText, markup);
-  return sendMessage(env, chatId, "📋 Member menu", { reply_markup: replyKeyboard() });
+  await sendMessage(env, chatId, "📋 Select a course to continue.", { reply_markup: replyKeyboard() });
+  return sendCourseList(env, chatId);
 }
 
 export async function handleMessage(message, env) {
@@ -120,6 +112,7 @@ export async function handleMessage(message, env) {
     }
   }
 
+  if (await handleCourseMemberText(message, env)) return;
   if (text === "🎲 Random Video") return deliverRandom(env, chatId, userId);
   if (text === "👑 My Subscription") return showSubscription(env, chatId, userId);
   if (text === "🎁 Trial Videos") return deliverTrial(env, chatId, userId);
@@ -129,34 +122,31 @@ export async function handleMessage(message, env) {
 
 export async function handleCallback(query, env) {
   if (await handlePaymentReviewCallback(query, env)) return;
-  if (await handleAdminExtraCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
+  if (await handleCourseAdminCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
   const chatId = query.message && query.message.chat && query.message.chat.id;
   const userId = query.from && String(query.from.id);
   if (!chatId || !userId) return;
   await upsertUser(env.DB, query.from, trialLimit(env));
   await answerCallbackQuery(env, query.id);
-
   const user = await getUser(env.DB, userId);
   if (user && user.is_blocked) return sendMessage(env, chatId, "Your access to this bot is disabled.");
+  if (await handleCourseMemberCallback(query, env)) return;
+  if (await handleAdminExtraCallback(query, env)) return;
 
   if (query.data === "back:home") return sendWelcome(env, chatId);
-  if (query.data === "back:plans") return showPlans(env, chatId);
   if (query.data === "help") return sendMessage(env, chatId, HELP_TEXT, backHomeMarkup(env));
-  if (query.data === "trial") return deliverTrial(env, chatId, userId);
-  if (query.data === "random") return deliverRandom(env, chatId, userId);
-  if (query.data === "plans") return showPlans(env, chatId);
   if (query.data && query.data.startsWith("paid:")) {
     const paymentId = Number(query.data.slice(5));
     if (!Number.isSafeInteger(paymentId) || paymentId < 1) return sendMessage(env, chatId, "Invalid payment request.", backPlansMarkup());
     const payment = await env.DB.prepare(
-      "SELECT id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
+      "SELECT id, course_id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
     ).bind(paymentId, userId).first();
     if (!payment) return sendMessage(env, chatId, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
     await env.DB.prepare(
       "INSERT INTO payment_utr_sessions(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
-      "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=datetime('now')"
+      "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=excluded.updated_at"
     ).bind(userId, paymentId).run();
-    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", backPlansMarkup());
+    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to course plans",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
@@ -166,15 +156,8 @@ export async function handleCallback(query, env) {
 }
 
 export async function handleChannelPost(message, env) {
-  if (!env.CHANNEL_ID || String(message.chat.id) !== String(env.CHANNEL_ID)) return;
-  const media = message.video ||
-    (message.document && String(message.document.mime_type || "").startsWith("video/") ? message.document : null);
-  if (!media || !media.file_id) return;
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO videos(file_id, file_unique_id, caption, channel_message_id) VALUES (?, ?, ?, ?)"
-  ).bind(media.file_id, media.file_unique_id || null, message.caption || "", message.message_id).run();
+  return handleCourseChannelPost(message, env);
 }
-
 
 async function deliverProtectedVideo(env, chatId, userId, video) {
   const sent = await sendVideo(env, chatId, video.file_id, video.caption || "", true, {
