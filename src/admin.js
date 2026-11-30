@@ -2,7 +2,7 @@ import { sendMessage, telegramCall } from "./telegram-api.js";
 import { handleManualPaymentAdminCommand } from "./manual-payment-admin.js";
 import { handleAdminExtraCommand, handleAdminExtraMessage } from "./admin-extra.js";
 import { handleCourseAdminCommand, handleCourseAdminMessage } from "./course-admin.js";
-import { isOwner, getAdminIds } from "./auth.js";
+import { isOwner } from "./auth.js";
 
 
 const ADMIN_COMMANDS = [
