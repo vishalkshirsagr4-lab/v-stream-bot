@@ -16,10 +16,14 @@ async function viewCourse(env, chatId, id) {
   if (!c) return sendMessage(env, chatId, "Course not found.");
   const ch = await env.DB.prepare("SELECT id,channel_id,channel_title,active FROM course_channels WHERE course_id=? ORDER BY id").bind(id).all();
   const plans = await env.DB.prepare("SELECT id,name,amount_paise,duration_days,active FROM plans WHERE course_id=? ORDER BY id").bind(id).all();
-  const channels = (ch.results || []).map(x => "• "+(x.channel_title || x.channel_id)+" ("+x.channel_id+")"+(x.active ? "" : " [off]")).join("\n") || "None";
-  const planText = (plans.results || []).map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
+  const channelRows = ch.results || [];
+  const planRows = plans.results || [];
+  const channels = channelRows.map(x => "• "+(x.channel_title || x.channel_id)+" ("+x.channel_id+")"+(x.active ? "" : " [off]")).join("\n") || "None";
+  const planText = planRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
   const buttons = [
     [{text:"➕ Add channel",callback_data:"course:channel:"+id},{text:"➕ Add plan",callback_data:"course:plan:"+id}],
+    ...channelRows.map(x=>[{text:"🗑 Remove "+(x.channel_title || x.channel_id).slice(0,35),callback_data:"course:channelremove:"+x.id+":"+id}]),
+    ...planRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+x.name.slice(0,35),callback_data:"course:plantoggle:"+x.id+":"+id}]),
     [{text:"✏️ Rename",callback_data:"course:rename:"+id},{text:"📝 Description",callback_data:"course:desc:"+id}],
     [{text:"🖼 Set welcome media",callback_data:"course:welcome:"+id}],
     [{text:c.active ? "⏸ Disable course" : "▶️ Enable course",callback_data:"course:toggle:"+id}],
@@ -159,6 +163,18 @@ export async function handleCourseAdminCallback(query, env) {
     const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new course name.",description:"Send the new course description.",welcome:"Send the welcome photo, GIF or video."}[action];
     await sendMessage(env,chatId,prompt);
     return true;
+  }
+  if (action==="channelremove") {
+    const rowId=id, courseId=Number(p[3]);
+    if (!Number.isInteger(courseId) || courseId<1) return true;
+    await env.DB.prepare("UPDATE course_channels SET active=0 WHERE id=? AND course_id=?").bind(rowId,courseId).run();
+    await viewCourse(env,chatId,courseId); return true;
+  }
+  if (action==="plantoggle") {
+    const planId=id, courseId=Number(p[3]);
+    if (!Number.isInteger(courseId) || courseId<1) return true;
+    await env.DB.prepare("UPDATE plans SET active=CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id=? AND course_id=?").bind(planId,courseId).run();
+    await viewCourse(env,chatId,courseId); return true;
   }
   if (action==="toggle") {
     await env.DB.prepare("UPDATE courses SET active=CASE active WHEN 1 THEN 0 ELSE 1 END,updated_at=datetime('now') WHERE id=?").bind(id).run();
