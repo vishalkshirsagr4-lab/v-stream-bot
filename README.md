@@ -26,7 +26,7 @@ A Telegram video-library bot built on **Cloudflare Workers + D1 + Telegram Bot A
 6. Deploy: `npm install && npm run deploy`.
 7. Set Telegram webhook to `https://YOUR_WORKER_URL/webhook/telegram`.
 8. Add videos to the channel. New channel posts are indexed automatically.
-9. Open `/courses` as owner, create a course, connect its channel(s), set welcome media and add course-specific plans. Existing General-course plans/videos/subscriptions are preserved.
+9. Set `OWNER_ID` (or `ADMIN_IDS`) as a Worker secret. Open `/courses` as owner, create a course, connect its channel(s), set welcome media and add course-specific plans. Existing General-course plans/videos/subscriptions are preserved.
 
 ## Payment review commands
 
@@ -36,4 +36,4 @@ A Telegram video-library bot built on **Cloudflare Workers + D1 + Telegram Bot A
 
 Only collect payments through an account managed by an eligible parent/guardian. Do not ask users for UPI PINs, OTPs, passwords or banking credentials. A UTR is a reference for manual checking, not proof of payment.
 
-Channel IDs for new courses are stored in D1 through the admin dashboard; `CHANNEL_ID` remains only as a legacy fallback for the original General course. Only distribute videos you own or are authorized to share. Do not use the bot for age-restricted or unlawful content.
+Channel IDs for courses are stored in D1 through the admin dashboard; new courses do not need channel-specific Cloudflare secrets. `CHANNEL_ID` is optional and retained only as a legacy fallback for the original General course. Only distribute videos you own or are authorized to share. Do not use the bot for age-restricted or unlawful content.
