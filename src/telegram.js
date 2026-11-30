@@ -9,18 +9,18 @@ import { sendCourseList, handleCourseMemberCallback, handleCourseMemberText, han
 import { DEVELOPER_USERNAME, SUPPORT_HTML, SUPPORT_BUTTON } from "./support.js";
 
 const HELP_TEXT =
-  "<b>🎬 𝗩-𝗦𝗧𝗥𝗘𝗔𝗠 · 𝗛𝗘𝗟𝗣 𝗖𝗘𝗡𝗧𝗘𝗥</b>\\n\\n" +
-  "<blockquote>🎁 <b>Trial Videos</b> — Watch up to five free videos.\\n" +
-  "💳 <b>Subscription</b> — Explore available subscription options.\\n" +
-  "🎲 <b>Random Video</b> — Available with an active subscription.\\n" +
-  "👑 <b>My Subscription</b> — Check your active plan and expiry.</blockquote>\\n\\n" +
-  "<b>⌨️ 𝗖𝗢𝗠𝗠𝗔𝗡𝗗𝗦</b>\\n" +
-  "<code>/start</code> — Open the welcome menu\\n" +
-  "<code>/help</code> — Show this help\\n" +
-  "<code>/commands</code> — Show member commands\\n" +
-  "<code>/utr REQUEST_ID UTR_NUMBER</code> — Submit your UPI reference\\n\\n" +
-  "<blockquote>🔐 Never share your UPI PIN, OTP or banking password.\\n" +
-  "👨‍💻 <b>Developer Support</b> — <a href=\"https://t.me/Name_8861\">@Name_8861</a></blockquote>\\n\\n" +
+  "<b>🎬 𝗩-𝗦𝗧𝗥𝗘𝗔𝗠 · 𝗛𝗘𝗟𝗣 𝗖𝗘𝗡𝗧𝗘𝗥</b>\n\n" +
+  "<blockquote>🎁 <b>Trial Videos</b> — Watch up to five free videos.\n" +
+  "💳 <b>Subscription</b> — Explore available subscription options.\n" +
+  "🎲 <b>Random Video</b> — Available with an active subscription.\n" +
+  "👑 <b>My Subscription</b> — Check your active plan and expiry.</blockquote>\n\n" +
+  "<b>⌨️ 𝗖𝗢𝗠𝗠𝗔𝗡𝗗𝗦</b>\n" +
+  "<code>/start</code> — Open the welcome menu\n" +
+  "<code>/help</code> — Show this help\n" +
+  "<code>/commands</code> — Show member commands\n" +
+  "<code>/utr REQUEST_ID UTR_NUMBER</code> — Submit your UPI reference\n\n" +
+  "<blockquote>🔐 Never share your UPI PIN, OTP or banking password.\n" +
+  "👨‍💻 <b>Developer Support</b> — <a href=\"https://t.me/Name_8861\">@Name_8861</a></blockquote>\n\n" +
   "<i>Administrator commands are available to authorized admins only.</i>";
 
 function trialLimit(env) {
@@ -154,7 +154,7 @@ export async function handleCallback(query, env) {
       "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
       "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
     ).bind(userId, paymentId).run();
-    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
+    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.\n\n💬 Need help? Contact @Name_8861", {reply_markup:{inline_keyboard:[[{text:"👨‍💻 Contact Developer",url:"https://t.me/Name_8861"}],[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
@@ -240,7 +240,7 @@ async function startPurchase(env, chatId, userId, planId) {
     return telegramCall(env, "sendPhoto", {
       chat_id: chatId,
       photo: qrUrl,
-      caption: "<b>💳 𝗦𝗨𝗕𝗦𝗖𝗥𝗜𝗣𝗧𝗜𝗢𝗡 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\\n\\n<blockquote>📦 Plan: <b>" + request.plan.name + "</b>\\n💰 Amount: <b>₹" + amount + "</b>\\n🧾 Request: <b>#" + request.id + "</b>\\n\\nScan this QR with your UPI app. Verify the payee and amount before paying.</blockquote>\\n" + SUPPORT_HTML,
+      caption: "<b>💳 𝗦𝗨𝗕𝗦𝗖𝗥𝗜𝗣𝗧𝗜𝗢𝗡 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n\n<blockquote>📦 Plan: <b>" + request.plan.name + "</b>\n💰 Amount: <b>₹" + amount + "</b>\n🧾 Request: <b>#" + request.id + "</b>\n\nScan this QR with your UPI app. Verify the payee and amount before paying.</blockquote>\n" + SUPPORT_HTML,
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [[{ text: "✅ Paid — Submit UTR", callback_data: "paid:" + request.id }], [SUPPORT_BUTTON], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]]
@@ -248,6 +248,6 @@ async function startPurchase(env, chatId, userId, planId) {
     });
   } catch (error) {
     console.error("Could not create manual UPI request:", error);
-    return sendMessage(env, chatId, "<b>⚠️ Payment could not be started.</b>\\n" + SUPPORT_HTML, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]] } });
+    return sendMessage(env, chatId, "<b>⚠️ Payment could not be started.</b>\n" + SUPPORT_HTML, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]] } });
   }
 }
