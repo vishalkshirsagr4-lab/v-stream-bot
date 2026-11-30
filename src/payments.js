@@ -61,8 +61,8 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
   }
 
   const payment = await env.DB.prepare(
-    "SELECT p.id, p.plan_name, p.amount_paise, p.duration_days, u.username, u.first_name " +
-    "FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id WHERE p.id=?"
+    "SELECT p.id, p.plan_name, p.amount_paise, p.duration_days, c.name AS course_name, u.username, u.first_name " +
+    "FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id LEFT JOIN courses c ON c.id=p.course_id WHERE p.id=?"
   ).bind(requestId).first();
   const username = payment && payment.username ? "@" + payment.username : "Not set";
   const card = "🔔 NEW PAYMENT — REVIEW REQUIRED\\n\\n" +
@@ -70,6 +70,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     "👤 User: " + (payment && payment.first_name || "Unknown") + "\\n" +
     "🔗 Username: " + username + "\\n" +
     "🆔 Telegram ID: " + telegramId + "\\n\\n" +
+    "🎓 Course: " + (payment && payment.course_name || "Unknown") + "\\n" +
     "📦 Purchased plan: " + (payment && payment.plan_name || "Unknown") + "\\n" +
     "💰 Amount: ₹" + (payment ? (payment.amount_paise / 100).toFixed(2) : "Unknown") + "\\n" +
     "📅 Duration: " + (payment ? payment.duration_days + " days" : "Unknown") + "\\n" +
