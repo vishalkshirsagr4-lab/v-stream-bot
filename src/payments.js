@@ -71,7 +71,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     "👤 User: " + (payment && payment.first_name || "Unknown") + "\\n" +
     "🔗 Username: " + username + "\\n" +
     "🆔 Telegram ID: " + telegramId + "\\n\\n" +
-    "🎓 Course: " + (payment && payment.course_name || "Unknown") + "\\n" +
+    "📦 Plan: " + (payment && payment.course_name || "Unknown") + "\\n" +
     "📦 Purchased plan: " + (payment && payment.plan_name || "Unknown") + "\\n" +
     "💰 Amount: ₹" + (payment ? (payment.amount_paise / 100).toFixed(2) : "Unknown") + "\\n" +
     "📅 Duration: " + (payment ? payment.duration_days + " days" : "Unknown") + "\\n" +
@@ -117,7 +117,7 @@ export async function approveManualPayment(env, paymentId, adminId) {
     try {
       await sendMessage(env, record.telegram_id,
         "✅ Your payment was verified. Your " + record.plan_name +
-        " subscription for " + (record.course_name || "your course") + " is active until " + record.expires_at + " UTC.");
+        " subscription for " + (record.course_name || "your plan") + " is active until " + record.expires_at + " UTC.");
     } catch (error) {
       console.error("Payment approval notification failed:", error);
     }
