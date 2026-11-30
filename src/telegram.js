@@ -112,7 +112,8 @@ export async function handleMessage(message, env) {
     }
   }
 
-  if (await handleCourseMemberText(message, env)) return;\n  if (text === "🎲 Random Video") return deliverRandom(env, chatId, userId);
+  if (await handleCourseMemberText(message, env)) return;
+  if (text === "🎲 Random Video") return deliverRandom(env, chatId, userId);
   if (text === "👑 My Subscription") return showSubscription(env, chatId, userId);
   if (text === "🎁 Trial Videos") return deliverTrial(env, chatId, userId);
   if (text === "💳 Subscription") return showPlans(env, chatId);
@@ -121,6 +122,8 @@ export async function handleMessage(message, env) {
 
 export async function handleCallback(query, env) {
   if (await handlePaymentReviewCallback(query, env)) return;
+  if (await handleCourseAdminCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
+  if (await handleCourseMemberCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
   if (await handleAdminExtraCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
   const chatId = query.message && query.message.chat && query.message.chat.id;
   const userId = query.from && String(query.from.id);
@@ -158,15 +161,8 @@ export async function handleCallback(query, env) {
 }
 
 export async function handleChannelPost(message, env) {
-  if (!env.CHANNEL_ID || String(message.chat.id) !== String(env.CHANNEL_ID)) return;
-  const media = message.video ||
-    (message.document && String(message.document.mime_type || "").startsWith("video/") ? message.document : null);
-  if (!media || !media.file_id) return;
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO videos(file_id, file_unique_id, caption, channel_message_id) VALUES (?, ?, ?, ?)"
-  ).bind(media.file_id, media.file_unique_id || null, message.caption || "", message.message_id).run();
+  return handleCourseChannelPost(message, env);
 }
-
 
 async function deliverProtectedVideo(env, chatId, userId, video) {
   const sent = await sendVideo(env, chatId, video.file_id, video.caption || "", true, {
