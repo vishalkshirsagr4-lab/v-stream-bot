@@ -4,6 +4,8 @@ import { createManualPaymentRequest, submitManualUtr } from "./payments.js";
 import { handleAdminCommand, handleAdminMessage, setChatCommands, isAdmin } from "./admin.js";
 import { handlePaymentReviewCallback } from "./manual-payment-admin.js";
 import { handleAdminExtraCallback } from "./admin-extra.js";
+import { handleCourseAdminCallback } from "./course-admin.js";
+import { sendCourseList, handleCourseMemberCallback, handleCourseMemberText, handleCourseChannelPost } from "./course-member.js";
 
 const HELP_TEXT =
   "🎬 V-Stream — Member Commands\n\n" +
@@ -120,7 +122,7 @@ export async function handleMessage(message, env) {
     }
   }
 
-  if (text === "🎲 Random Video") return deliverRandom(env, chatId, userId);
+  if (await handleCourseMemberText(message, env)) return;\n  if (text === "🎲 Random Video") return deliverRandom(env, chatId, userId);
   if (text === "👑 My Subscription") return showSubscription(env, chatId, userId);
   if (text === "🎁 Trial Videos") return deliverTrial(env, chatId, userId);
   if (text === "💳 Subscription") return showPlans(env, chatId);
