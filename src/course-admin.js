@@ -142,7 +142,7 @@ export async function handleCourseAdminMessage(message, env) {
       await sendMessage(env, chatId, "Tap the button below to choose a channel from your Telegram chat list. You can also send its numeric ID or public @username.", channelPickerKb);
       return true;
     }
-    if (!/^-100\\d{5,}$/.test(text) && !/^@?[A-Za-z][A-Za-z0-9_]{4,}$/.test(text)) {
+    if (!/^-100\d{5,}$/.test(text) && !/^@?[A-Za-z][A-Za-z0-9_]{4,}$/.test(text)) {
       await sendMessage(env, chatId, "Choose a channel using the button below, or send its numeric ID or public @username.", channelPickerKb);
       return true;
     }
