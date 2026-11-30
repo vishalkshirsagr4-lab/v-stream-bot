@@ -7,8 +7,8 @@ import { isOwner } from "./auth.js";
 
 const ADMIN_COMMANDS = [
   { command: "helpadmin", description: "Show all administrator commands" },
-  { command: "courses", description: "Manage courses and channels" },
-  { command: "addcourse", description: "Create a course" },
+  { command: "plans", description: "Manage plans and channels" },
+  { command: "addplan", description: "Create a plan" },
   { command: "setwelcome", description: "Set or update welcome media and text" },
   { command: "deletewelcome", description: "Remove custom welcome media and text" },
   { command: "cancelwelcome", description: "Cancel welcome setup" },
@@ -132,7 +132,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
     "/setwelcome", "/deletewelcome", "/cancelwelcome",
     "/stats", "/users", "/search", "/payments", "/broadcast", "/confirmbroadcast", "/cancelbroadcast", "/send", "/ban", "/unban", "/addplan",
     "/activateplan", "/deactivateplan", "/plansadmin", "/helpadmin",
-    "/videos", "/removevideo", "/grant", "/checkchannel", "/courses", "/addcourse"
+    "/videos", "/removevideo", "/grant", "/checkchannel", "/plans", "/addplan", "/courses", "/addcourse"
   ];
   if (!adminCommands.includes(command)) return false;
   if (!isAdmin(userId, env)) {
@@ -146,7 +146,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
   if (command === "/helpadmin") {
     await sendMessage(env, chatId,
       "👑 V-Stream admin commands\n\n" +
-      "🎓 COURSES\n/courses – manage courses, channels, welcome media and plans\n/addcourse – create a course\n\n" +
+      "📦 PLANS\n/plans – manage plans, channels, welcome media and subscription options\n/addplan – create a plan\n\n" +
       "👥 MEMBERS & PAYMENTS\n" +
       "/users [PAGE] – browse registered members\n" +
       "/search QUERY – search by name, username or Telegram ID\n" +
@@ -358,7 +358,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
       channels.push({channel_id:String(env.CHANNEL_ID),course_id:general?.id || null,course_name:"General"});
     }
     if (!channels.length) {
-      await sendMessage(env, chatId, "No channels are configured. Use /courses → open a course → Add channel. New courses do not need a Cloudflare CHANNEL_ID secret.");
+      await sendMessage(env, chatId, "No channels are configured. Use /plans → open a plan → Add channel. New plans do not need a Cloudflare CHANNEL_ID secret.");
       return true;
     }
     const me = await telegramCall(env, "getMe", {});
@@ -375,7 +375,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
         lines.push("🎓 "+item.course_name+"\nChannel ID: "+item.channel_id+"\n❌ "+String(error.message || error).slice(0,180));
       }
     }
-    await sendMessage(env, chatId, "📡 COURSE CHANNEL CHECK\n\n"+lines.join("\n\n"));
+    await sendMessage(env, chatId, "📡 PLAN CHANNEL CHECK\n\n"+lines.join("\n\n"));
     return true;
   }
   return false;
