@@ -1,4 +1,5 @@
 import { handleMessage, handleCallback, handleChannelPost } from "./telegram.js";
+import { sendMessage, answerCallbackQuery } from "./telegram-api.js";
 import { processBroadcasts } from "./broadcast.js";
 import { processExpiredVideoMessages } from "./video-cleanup.js";
 
@@ -52,7 +53,26 @@ export default {
         return Response.json({ ok: true });
       } catch (error) {
         console.error("Telegram update processing failed:", error && error.stack ? error.stack : error);
-        return new Response("Update processing failed", { status: 500 });
+        // Do not leave users with a permanently spinning button or a silent command failure.
+        const callback = update && update.callback_query;
+        const incoming = update && update.message;
+        const chatId = callback && callback.message && callback.message.chat
+          ? callback.message.chat.id
+          : incoming && incoming.chat ? incoming.chat.id : null;
+        if (callback && callback.id) {
+          try { await answerCallbackQuery(env, callback.id, "This action failed. Please try again."); }
+          catch (ackError) { console.error("Callback failure acknowledgement failed:", ackError); }
+        }
+        if (chatId) {
+          try {
+            await sendMessage(env, chatId,
+              "⚠️ I couldn't complete that request because of a temporary bot error. Please try again shortly.");
+          } catch (replyError) {
+            console.error("Could not send command error to user:", replyError);
+          }
+        }
+        // Acknowledge the update after recording the failure; avoid endless Telegram retries.
+        return Response.json({ ok: true, handled: false });
       }
     }
 
