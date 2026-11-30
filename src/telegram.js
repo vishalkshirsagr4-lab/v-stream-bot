@@ -14,7 +14,7 @@ const HELP_TEXT =
   "/commands — Show available member commands\n" +
   "/utr REQUEST_ID UTR_NUMBER — Submit your UPI reference\n\n" +
   "🎁 Use Trial Videos for up to five free videos.\n" +
-  "💳 Use Subscription to view available plans.\n" +
+  "💳 Use Subscription to view available subscription options.\n" +
   "🎲 Random Video is available with an active subscription.\n" +
   "👑 My Subscription shows your current plan and expiry.\n\n" +
   "Administrator commands are not shown to members.";
@@ -26,7 +26,7 @@ function trialLimit(env) {
 
 function welcomeMarkup(env) {
   const keyboard = [
-    [{ text: "🎓 Choose Course", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
+    [{ text: "🎓 Choose Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
   const developerUsername = String(env.DEVELOPER_USERNAME || "").trim().replace(/^@/, "");
   if (developerUsername) keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
@@ -46,7 +46,7 @@ function replyKeyboard() {
     keyboard: [
       [{ text: "🎲 Random Video" }, { text: "👑 My Subscription" }],
       [{ text: "🎁 Trial Videos" }, { text: "💳 Subscription" }],
-      [{ text: "🎓 Choose Course" }, { text: "❓ Help" }]
+      [{ text: "🎓 Choose Plan" }, { text: "❓ Help" }]
     ],
     resize_keyboard: true,
     is_persistent: true
@@ -59,7 +59,7 @@ async function sendWelcome(env, chatId) {
   ).first();
   const welcomeText = saved && saved.welcome_text
     ? saved.welcome_text
-    : "🎬 Welcome to V-Stream!\n\nChoose a course to explore its video library and subscription plans.";
+    : "🎬 Welcome to V-Stream!\n\nChoose a plan to explore its video library and subscription options.";
   const markup = { reply_markup: welcomeMarkup(env) };
   if (saved && saved.media_file_id) {
     const method = saved.media_type === "photo" ? "sendPhoto" : saved.media_type === "animation" ? "sendAnimation" : "sendVideo";
@@ -71,7 +71,7 @@ async function sendWelcome(env, chatId) {
   } else {
     await sendMessage(env, chatId, welcomeText, markup);
   }
-  await sendMessage(env, chatId, "📋 Select a course to continue.", { reply_markup: replyKeyboard() });
+  await sendMessage(env, chatId, "📋 Select a plan to continue.", { reply_markup: replyKeyboard() });
   return sendCourseList(env, chatId);
 }
 
@@ -150,7 +150,7 @@ export async function handleCallback(query, env) {
       "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
       "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
     ).bind(userId, paymentId).run();
-    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to course plans",callback_data:"member:plans:"+payment.course_id}]]}});
+    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
