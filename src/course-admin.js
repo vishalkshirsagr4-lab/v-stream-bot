@@ -7,9 +7,9 @@ const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:can
 
 async function dashboard(env, chatId) {
   const rows = await env.DB.prepare("SELECT c.id,c.name,c.active,(SELECT COUNT(*) FROM course_channels cc WHERE cc.course_id=c.id AND cc.active=1) AS channels,(SELECT COUNT(*) FROM plans p WHERE p.course_id=c.id AND p.active=1) AS plans,(SELECT COUNT(*) FROM videos v WHERE v.course_id=c.id) AS videos FROM courses c ORDER BY c.id").all();
-  const courses = rows.results || [];
+  const plans = rows.results || [];
   const buttons = [[{text:"➕ Add plan",callback_data:"course:add"}]];
-  for (const c of courses) buttons.push([{text:(c.active ? "🟢 " : "⚪ ") + String(c.name).slice(0,22) + " · " + c.channels + "ch · " + c.videos + "v",callback_data:"course:view:"+c.id}]);
+  for (const c of plans) buttons.push([{text:(c.active ? "🟢 " : "⚪ ") + String(c.name).slice(0,22) + " · " + c.channels + "ch · " + c.videos + "v",callback_data:"course:view:"+c.id}]);
   await sendMessage(env, chatId, "📦 PLAN CONTROL CENTER\n\nManage plan channels, subscription options, welcome media and availability here. Changes are stored in D1; no per-plan Cloudflare secrets are needed.", kb(buttons));
 }
 
@@ -17,15 +17,15 @@ async function viewCourse(env, chatId, id) {
   const c = await env.DB.prepare("SELECT * FROM courses WHERE id=?").bind(id).first();
   if (!c) return sendMessage(env, chatId, "Plan not found.");
   const ch = await env.DB.prepare("SELECT id,channel_id,channel_title,active FROM course_channels WHERE course_id=? ORDER BY id").bind(id).all();
-  const plans = await env.DB.prepare("SELECT id,name,amount_paise,duration_days,active FROM plans WHERE course_id=? ORDER BY id").bind(id).all();
+  const subscriptionOptions = await env.DB.prepare("SELECT id,name,amount_paise,duration_days,active FROM plans WHERE course_id=? ORDER BY id").bind(id).all();
   const channelRows = ch.results || [];
-  const planRows = plans.results || [];
+  const optionRows = subscriptionOptions.results || [];
   const channels = channelRows.map(x => "• "+(x.channel_title || x.channel_id)+" ("+x.channel_id+")"+(x.active ? "" : " [off]")).join("\n") || "None";
   const optionText = planRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
   const buttons = [
     [{text:"➕ Add channel",callback_data:"course:channel:"+id},{text:"➕ Add subscription option",callback_data:"course:plan:"+id}],
     ...channelRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+(x.channel_title || x.channel_id).slice(0,28),callback_data:"course:channeltoggle:"+x.id+":"+id},{text:"🗑",callback_data:"course:channelremove:"+x.id+":"+id}]),
-    ...planRows.map(x=>[{text:"✏️ "+x.name.slice(0,28),callback_data:"course:planedit:"+x.id+":"+id},{text:(x.active ? "⏸" : "▶️"),callback_data:"course:plantoggle:"+x.id+":"+id}]),
+    ...optionRows.map(x=>[{text:"✏️ "+x.name.slice(0,28),callback_data:"course:planedit:"+x.id+":"+id},{text:(x.active ? "⏸" : "▶️"),callback_data:"course:plantoggle:"+x.id+":"+id}]),
     [{text:"✏️ Rename",callback_data:"course:rename:"+id},{text:"📝 Description",callback_data:"course:desc:"+id}],
     [{text:"🖼 Set/update welcome media",callback_data:"course:welcome:"+id},{text:"🗑 Clear welcome",callback_data:"course:welcomeclear:"+id}],
     [{text:c.active ? "⏸ Disable plan" : "▶️ Enable plan",callback_data:"course:toggle:"+id}],
@@ -195,7 +195,7 @@ export async function handleCourseAdminCallback(query, env) {
     if (!Number.isInteger(courseId) || courseId<1) return true;
     await env.DB.prepare("INSERT INTO admin_course_sessions(admin_id,stage,course_id,draft_name,updated_at) VALUES (?,'plan_edit',?,?,datetime('now')) ON CONFLICT(admin_id) DO UPDATE SET stage='plan_edit',course_id=excluded.course_id,draft_name=excluded.draft_name,updated_at=datetime('now')")
       .bind(adminId,courseId,String(planId)).run();
-    await sendMessage(env,chatId,"Send updated plan details as: Name | price in ₹ | duration in days");
+    await sendMessage(env,chatId,"Send updated subscription option as: Name | price in ₹ | duration in days");
     return true;
   }
   if (action==="channeltoggle") {
@@ -282,7 +282,7 @@ export async function handleCourseAdminCallback(query, env) {
       await sendMessage(env,chatId,"🗑 Plan permanently deleted. Its videos, channel mappings, subscription options and trial balances were removed.");
       await dashboard(env,chatId);
     } catch (e) {
-      console.error("Permanent course deletion failed:",e);
+      console.error("Permanent plan deletion failed:",e);
       await sendMessage(env,chatId,"Could not permanently delete this plan because related records still exist. The plan has not been intentionally archived; review the database references and use Archive plan to hide it safely.");
     }
     return true;
