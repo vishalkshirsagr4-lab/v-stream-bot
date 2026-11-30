@@ -26,7 +26,7 @@ export async function notifyPaymentAdmins(env, paymentId, telegramId, utr) {
     { text: "✅ Approve", callback_data: "payreview:approve:" + payment.id },
     { text: "❌ Reject", callback_data: "payreview:reject:" + payment.id }
   ]] };
-  const admins = (env.ADMIN_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d+$/.test(x));
+  const admins = getAdminIds(env);
   for (const adminId of admins) {
     try { await sendMessage(env, adminId, message, markup); }
     catch (error) { console.error("Could not send payment review card to admin:", adminId, error); }
