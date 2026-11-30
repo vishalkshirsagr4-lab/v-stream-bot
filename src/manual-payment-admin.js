@@ -7,8 +7,8 @@ function isOwner(userId, env) {
 
 export async function notifyPaymentAdmins(env, paymentId, telegramId, utr) {
   const payment = await env.DB.prepare(
-    "SELECT p.id, p.plan_name, p.amount_paise, p.duration_days, p.currency, p.utr, " +
-    "u.username, u.first_name FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id " +
+    "SELECT p.id, p.plan_name, p.amount_paise, p.duration_days, p.currency, p.utr, c.name AS course_name, " +
+    "u.username, u.first_name FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id LEFT JOIN courses c ON c.id=p.course_id " +
     "WHERE p.id=? AND p.telegram_id=?"
   ).bind(Number(paymentId), String(telegramId)).first();
   if (!payment) return;
@@ -73,8 +73,8 @@ export async function handleManualPaymentAdminCommand(message, env, command, arg
 
   if (command === "/pendingpayments") {
     const result = await env.DB.prepare(
-      "SELECT p.id, p.telegram_id, p.plan_name, p.amount_paise, p.utr, p.duration_days, " +
-      "u.username, u.first_name FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id " +
+      "SELECT p.id, p.telegram_id, p.plan_name, p.amount_paise, p.utr, p.duration_days, c.name AS course_name, " +
+      "u.username, u.first_name FROM payments p LEFT JOIN users u ON u.telegram_id=p.telegram_id LEFT JOIN courses c ON c.id=p.course_id " +
       "WHERE p.status='pending_review' ORDER BY p.id LIMIT 30"
     ).all();
     const rows = result.results || [];
