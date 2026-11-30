@@ -125,13 +125,17 @@ The example prices are only examples. Choose and confirm actual prices before sh
 
 Broadcasts are processed in batches of 20 by the Worker's one-minute scheduled trigger to avoid a single long-running webhook request.
 
-## 9. Video catalogue and owner tools
+## 9. Course archiving and permanent deletion
+
+Open `/courses` as the owner and select a course. **Archive course** hides it from the user catalogue and disables its channel mappings and plans while preserving videos, payments and subscription history; it can be re-enabled later. **Delete permanently** asks for confirmation and removes the course's videos, channel mappings, plans and per-course trial balances. Permanent deletion is intentionally blocked when payment or subscription history exists, so financial records are not erased; archive those courses instead.
+
+## 10. Video catalogue and owner tools
 
 New video posts in each active course channel are indexed automatically when Telegram sends a `channel_post` update. The bot cannot read the channel's historical message list; repost older videos after the webhook is active. Use `/checkchannel` to verify bot permissions, `/videos` to inspect indexed entries, and `/removevideo ID` to remove an entry from random delivery. Removing a catalogue entry does not delete the original channel post.
 
 Use `/grant USER_ID DAYS [PLAN_NAME]` only for complimentary access that you intentionally authorize.
 
-## 10. GitHub Actions deployment (optional)
+## 11. GitHub Actions deployment (optional)
 
 Add these GitHub repository Actions secrets:
 
@@ -140,7 +144,7 @@ Add these GitHub repository Actions secrets:
 
 The workflow applies D1 migrations and deploys the Worker on pushes to main. Create the D1 database once first and commit the updated wrangler.toml database_id. Worker runtime secrets still need to be configured with wrangler secret put or the Cloudflare dashboard.
 
-## 11. Operational checklist
+## 12. Operational checklist
 
 - Confirm /health returns ok.
 - Confirm Telegram getWebhookInfo shows the correct webhook URL.
