@@ -77,7 +77,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     { text: "✅ Approve", callback_data: "payreview:approve:" + requestId },
     { text: "❌ Reject", callback_data: "payreview:reject:" + requestId }
   ]] } };
-  const admins = (env.ADMIN_IDS || "").split(",").map(x => x.trim()).filter(x => /^\\d+$/.test(x));
+  const admins = (env.ADMIN_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d+$/.test(x));
   for (const adminId of admins) {
     try { await sendMessage(env, adminId, card, markup); }
     catch (error) { console.error("Could not notify payment admin:", adminId, error); }
