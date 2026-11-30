@@ -36,6 +36,36 @@ export default {
       return Response.json({ ok: true, service: "v-stream-bot", database: Boolean(env.DB) });
     }
 
+    // Owner-triggered webhook repair. Uses the existing webhook secret as the
+    // authorization value; never exposes the bot token or secret in the response.
+    if (request.method === "POST" && url.pathname === "/setup-webhook") {
+      const supplied = request.headers.get("X-Bot-Setup-Secret") || "";
+      if (!env.BOT_WEBHOOK_SECRET || !constantTimeEqual(supplied, env.BOT_WEBHOOK_SECRET)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      try {
+        const result = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/setWebhook", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            url: url.origin + "/webhook/telegram",
+            secret_token: env.BOT_WEBHOOK_SECRET,
+            allowed_updates: ["message", "callback_query", "channel_post"],
+            drop_pending_updates: false
+          })
+        });
+        const data = await result.json();
+        if (!result.ok || !data.ok) {
+          console.error("Webhook repair failed:", data.description || result.status);
+          return Response.json({ ok: false, error: data.description || "Telegram rejected setWebhook" }, { status: 502 });
+        }
+        return Response.json({ ok: true, webhook_url: url.origin + "/webhook/telegram", allowed_updates: ["message", "callback_query", "channel_post"] });
+      } catch (error) {
+        console.error("Webhook repair request failed:", error);
+        return Response.json({ ok: false, error: "Could not contact Telegram" }, { status: 502 });
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/webhook/telegram") {
       const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
       if (!env.BOT_WEBHOOK_SECRET || !constantTimeEqual(supplied, env.BOT_WEBHOOK_SECRET)) {
