@@ -26,13 +26,10 @@ function trialLimit(env) {
 
 function welcomeMarkup(env) {
   const keyboard = [
-    [{ text: "❓ Help", callback_data: "help" }, { text: "🎁 Trial – 5 Videos", callback_data: "trial" }],
-    [{ text: "💳 Subscription", callback_data: "plans" }, { text: "🎲 Random Video", callback_data: "random" }]
+    [{ text: "🎓 Choose Course", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
   const developerUsername = String(env.DEVELOPER_USERNAME || "").trim().replace(/^@/, "");
-  if (developerUsername) {
-    keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
-  }
+  if (developerUsername) keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
   return { inline_keyboard: keyboard };
 }
 
@@ -49,7 +46,7 @@ function replyKeyboard() {
     keyboard: [
       [{ text: "🎲 Random Video" }, { text: "👑 My Subscription" }],
       [{ text: "🎁 Trial Videos" }, { text: "💳 Subscription" }],
-      [{ text: "❓ Help" }]
+      [{ text: "🎓 Choose Course" }, { text: "❓ Help" }]
     ],
     resize_keyboard: true,
     is_persistent: true
@@ -62,27 +59,20 @@ async function sendWelcome(env, chatId) {
   ).first();
   const welcomeText = saved && saved.welcome_text
     ? saved.welcome_text
-    : "🎬 Welcome to V-Stream!\\n\\nExplore the available videos and choose an option below.";
+    : "🎬 Welcome to V-Stream!\n\nChoose a course to explore its video library and subscription plans.";
   const markup = { reply_markup: welcomeMarkup(env) };
-
   if (saved && saved.media_file_id) {
     const method = saved.media_type === "photo" ? "sendPhoto" : saved.media_type === "animation" ? "sendAnimation" : "sendVideo";
     const field = saved.media_type === "photo" ? "photo" : saved.media_type === "animation" ? "animation" : "video";
     const payload = { chat_id: chatId, [field]: saved.media_file_id };
-    if (welcomeText.length <= 1024) {
-      payload.caption = welcomeText;
-      payload.reply_markup = markup.reply_markup;
-    }
-    try {
-      await telegramCall(env, method, payload);
-      await sendMessage(env, chatId, "📋 Member menu", { reply_markup: replyKeyboard() });
-      return;
-    } catch (error) {
-      console.error("Welcome media could not be sent; falling back to text:", error);
-    }
+    if (welcomeText.length <= 1024) { payload.caption = welcomeText; payload.reply_markup = markup.reply_markup; }
+    try { await telegramCall(env, method, payload); }
+    catch (error) { console.error("Welcome media could not be sent; falling back to text:", error); await sendMessage(env, chatId, welcomeText, markup); }
+  } else {
+    await sendMessage(env, chatId, welcomeText, markup);
   }
-  await sendMessage(env, chatId, welcomeText, markup);
-  return sendMessage(env, chatId, "📋 Member menu", { reply_markup: replyKeyboard() });
+  await sendMessage(env, chatId, "📋 Select a course to continue.", { reply_markup: replyKeyboard() });
+  return sendCourseList(env, chatId);
 }
 
 export async function handleMessage(message, env) {
