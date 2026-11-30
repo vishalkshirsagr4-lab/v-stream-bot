@@ -10,8 +10,7 @@ Only publish videos you own or have permission to distribute. Keep the channel's
 2. Create a Telegram channel for your authorized video library.
 3. Add the bot as a channel administrator. It must receive channel posts.
 4. Get the channel's numeric ID (usually begins with -100).
-5. Send /myid to your bot to obtain your numeric Telegram user ID.
-6. Send `/myid` and set your numeric ID as the Worker secret `OWNER_ID`. `ADMIN_IDS` is optional for additional administrators.
+5. Send `/myid` to your bot to obtain your numeric Telegram user ID, then set it as the Worker secret `OWNER_ID`. `ADMIN_IDS` is optional for additional administrators.
 7. Set DEVELOPER_ID in wrangler.toml to the numeric developer ID shown in the greeting.
 
 The bot indexes new video posts after the webhook is connected. To import older videos, repost them to the channel after setup. Telegram bots do not automatically receive the channel's old history.
@@ -96,7 +95,7 @@ A UTR is not proof that money was received. Never approve from a screenshot alon
 
 ## 7. Configure plans
 
-After the owner ID is set in OWNER_ID (or ADMIN_IDS), use the bot. For the new multi-course system, create plans from `/courses` → select a course → Add plan. Legacy `/addplan` adds a plan to General:
+After the owner ID is set in `OWNER_ID` (or `ADMIN_IDS`), use the bot. For the new multi-course system, create plans from `/courses` → select a course → Add plan. Legacy `/addplan` adds a plan to General:
 
 ```text
 /addplan Monthly 99 30
@@ -111,7 +110,7 @@ The example prices are only examples. Choose and confirm actual prices before sh
 
 ## 8. Owner commands
 
-- `/myid` – show your Telegram numeric user ID.
+- `/myid` – show your Telegram numeric user ID.\n- `/courses` and `/addcourse` – create courses and manage channels, plans, welcome media, descriptions and course availability.
 - `/stats` – users, videos, active subscriptions and paid payments.
 - `/broadcast MESSAGE` – queue an announcement to users.
 - `/send USER_ID MESSAGE` – message one user.
