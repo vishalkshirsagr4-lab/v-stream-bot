@@ -11,7 +11,7 @@ Only publish videos you own or have permission to distribute. Keep the channel's
 3. Add the bot as a channel administrator. It must receive channel posts.
 4. Get the channel's numeric ID (usually begins with -100).
 5. Send /myid to your bot to obtain your numeric Telegram user ID.
-6. Set the bot owner ID in the Worker secret OWNER_ID. You can use ADMIN_IDS for one or more additional administrators.
+6. Send `/myid` and set your numeric ID as the Worker secret `OWNER_ID`. `ADMIN_IDS` is optional for additional administrators.
 7. Set DEVELOPER_ID in wrangler.toml to the numeric developer ID shown in the greeting.
 
 The bot indexes new video posts after the webhook is connected. To import older videos, repost them to the channel after setup. Telegram bots do not automatically receive the channel's old history.
@@ -41,8 +41,9 @@ Run these commands from the repository root. Enter each value when prompted:
 ```bash
 npx wrangler secret put BOT_TOKEN
 npx wrangler secret put BOT_WEBHOOK_SECRET
+npx wrangler secret put OWNER_ID
+# Optional: comma-separated extra admins
 npx wrangler secret put ADMIN_IDS
-npx wrangler secret put CHANNEL_ID
 npx wrangler secret put UPI_ID
 ```
 
@@ -116,12 +117,22 @@ The example prices are only examples. Choose and confirm actual prices before sh
 - `/send USER_ID MESSAGE` – message one user.
 - `/ban USER_ID` and `/unban USER_ID`.
 - `/addplan NAME RUPEES DAYS`.
-- `/plansadmin`, `/activateplan ID`, `/deactivateplan ID`.\n- `/helpadmin` – owner command list.\n- `/videos` and `/removevideo ID` – inspect/remove indexed videos.\n- `/grant USER_ID DAYS [PLAN_NAME]` – grant complimentary access.\n- `/checkchannel` – verify all active course channels and bot admin status.
+- `/plansadmin`, `/activateplan ID`, `/deactivateplan ID`.
+- `/helpadmin` – owner command list.
+- `/videos` and `/removevideo ID` – inspect/remove indexed videos.
+- `/grant USER_ID DAYS [PLAN_NAME]` – grant complimentary access.
+- `/checkchannel` – verify all active course channels and bot admin status.
 - `/pendingpayments`, `/approvepayment ID`, `/rejectpayment ID [REASON]` – review UPI UTR submissions.
 
 Broadcasts are processed in batches of 20 by the Worker's one-minute scheduled trigger to avoid a single long-running webhook request.
 
-## 9. Video catalogue and owner tools\n\nNew video posts in each active course channel are indexed automatically when Telegram sends a `channel_post` update. The bot cannot read the channel's historical message list; repost older videos after the webhook is active. Use `/checkchannel` to verify bot permissions, `/videos` to inspect indexed entries, and `/removevideo ID` to remove an entry from random delivery. Removing a catalogue entry does not delete the original channel post.\n\nUse `/grant USER_ID DAYS [PLAN_NAME]` only for complimentary access that you intentionally authorize.\n\n## 10. GitHub Actions deployment (optional)
+## 9. Video catalogue and owner tools
+
+New video posts in each active course channel are indexed automatically when Telegram sends a `channel_post` update. The bot cannot read the channel's historical message list; repost older videos after the webhook is active. Use `/checkchannel` to verify bot permissions, `/videos` to inspect indexed entries, and `/removevideo ID` to remove an entry from random delivery. Removing a catalogue entry does not delete the original channel post.
+
+Use `/grant USER_ID DAYS [PLAN_NAME]` only for complimentary access that you intentionally authorize.
+
+## 10. GitHub Actions deployment (optional)
 
 Add these GitHub repository Actions secrets:
 
