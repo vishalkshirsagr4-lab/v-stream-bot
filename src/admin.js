@@ -145,7 +145,8 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
 
   if (command === "/helpadmin") {
     await sendMessage(env, chatId,
-      "👑 V-Stream admin commands\n\n" +\n      "🎓 COURSES\n/courses – manage courses, channels, welcome media and plans\n/addcourse – create a course\n\n" +
+      "👑 V-Stream admin commands\n\n" +
+      "🎓 COURSES\n/courses – manage courses, channels, welcome media and plans\n/addcourse – create a course\n\n" +
       "👥 MEMBERS & PAYMENTS\n" +
       "/users [PAGE] – browse registered members\n" +
       "/search QUERY – search by name, username or Telegram ID\n" +
