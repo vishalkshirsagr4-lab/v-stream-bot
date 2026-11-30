@@ -5,7 +5,7 @@ export async function createManualPaymentRequest(env, telegramId, planId) {
     throw new Error("A valid UPI_ID Worker secret is not configured");
   }
   const plan = await env.DB.prepare(
-    "SELECT id, course_id, name, amount_paise, duration_days FROM plans WHERE id=? AND active=1"
+    "SELECT p.id, p.course_id, p.name, p.amount_paise, p.duration_days FROM plans p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND p.active=1 AND c.active=1"
   ).bind(planId).first();
   if (!plan) throw new Error("Plan not found or inactive");
 
