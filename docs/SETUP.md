@@ -11,7 +11,7 @@ Only publish videos you own or have permission to distribute. Keep the channel's
 3. Add the bot as a channel administrator. It must receive channel posts.
 4. Get the channel's numeric ID (usually begins with -100).
 5. Send `/myid` to your bot to obtain your numeric Telegram user ID, then set it as the Worker secret `OWNER_ID`. `ADMIN_IDS` is optional for additional administrators.
-7. Set DEVELOPER_ID in wrangler.toml to the numeric developer ID shown in the greeting.
+7. The bot Help screen and payment instructions link to the developer at [@Name_8861](https://t.me/Name_8861). Keep `DEVELOPER_USERNAME` set to `@Name_8861` in `wrangler.toml`.
 
 The bot indexes new video posts after the webhook is connected. To import older videos, repost them to the channel after setup. Telegram bots do not automatically receive the channel's old history.
 
