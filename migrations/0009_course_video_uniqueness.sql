@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = OFF;
-
 CREATE TABLE videos_multi_course (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   file_id TEXT NOT NULL,
@@ -22,5 +20,3 @@ ALTER TABLE videos_multi_course RENAME TO videos;
 
 CREATE INDEX IF NOT EXISTS idx_videos_created ON videos(created_at);
 CREATE INDEX IF NOT EXISTS idx_videos_course ON videos(course_id, created_at);
-
-PRAGMA foreign_keys = ON;
