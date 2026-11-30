@@ -11,7 +11,7 @@ Only publish videos you own or have permission to distribute. Keep the channel's
 3. Add the bot as a channel administrator. It must receive channel posts.
 4. Get the channel's numeric ID (usually begins with -100).
 5. Send /myid to your bot to obtain your numeric Telegram user ID.
-6. Add the bot owner ID to the Worker secret ADMIN_IDS.
+6. Set the bot owner ID in the Worker secret OWNER_ID. You can use ADMIN_IDS for one or more additional administrators.
 7. Set DEVELOPER_ID in wrangler.toml to the numeric developer ID shown in the greeting.
 
 The bot indexes new video posts after the webhook is connected. To import older videos, repost them to the channel after setup. Telegram bots do not automatically receive the channel's old history.
@@ -46,7 +46,7 @@ npx wrangler secret put CHANNEL_ID
 npx wrangler secret put UPI_ID
 ```
 
-ADMIN_IDS accepts comma-separated numeric Telegram user IDs. The bot fails closed for admin commands if this secret is missing. New course channel IDs are stored in D1 by the /courses dashboard; CHANNEL_ID is no longer required and is retained only as a legacy fallback for the original General course.
+OWNER_ID is your numeric Telegram user ID from /myid. The bot fails closed for admin commands if neither OWNER_ID nor ADMIN_IDS is configured. ADMIN_IDS is optional and accepts comma-separated numeric IDs for additional administrators. New course channel IDs are stored in D1 by the /courses dashboard; no per-course Cloudflare secrets are needed. CHANNEL_ID is optional and retained only as a legacy fallback for the original General course.
 
 Set DEVELOPER_ID, DEVELOPER_USERNAME and BOT_USERNAME in wrangler.toml [vars]. Never place API tokens or payment secrets in [vars], GitHub files, screenshots or public messages.
 
@@ -95,7 +95,7 @@ A UTR is not proof that money was received. Never approve from a screenshot alon
 
 ## 7. Configure plans
 
-After the owner ID is set in ADMIN_IDS, use the bot:
+After the owner ID is set in OWNER_ID (or ADMIN_IDS), use the bot. For the new multi-course system, create plans from `/courses` → select a course → Add plan. Legacy `/addplan` adds a plan to General:
 
 ```text
 /addplan Monthly 99 30
