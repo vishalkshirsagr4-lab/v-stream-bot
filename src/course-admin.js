@@ -21,7 +21,7 @@ async function viewCourse(env, chatId, id) {
   const channelRows = ch.results || [];
   const planRows = plans.results || [];
   const channels = channelRows.map(x => "• "+(x.channel_title || x.channel_id)+" ("+x.channel_id+")"+(x.active ? "" : " [off]")).join("\n") || "None";
-  const planText = planRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
+  const optionText = planRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
   const buttons = [
     [{text:"➕ Add channel",callback_data:"course:channel:"+id},{text:"➕ Add subscription option",callback_data:"course:plan:"+id}],
     ...channelRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+(x.channel_title || x.channel_id).slice(0,28),callback_data:"course:channeltoggle:"+x.id+":"+id},{text:"🗑",callback_data:"course:channelremove:"+x.id+":"+id}]),
@@ -33,8 +33,8 @@ async function viewCourse(env, chatId, id) {
     [{text:"🗑 Delete permanently",callback_data:"course:deleteconfirm:"+id}],
     [{text:"⬅️ All plans",callback_data:"course:list"}]
   ];
-  await sendMessage(env, chatId, "🎓 "+c.name+"\n\n"+(c.description || "No description")+
-    "\n\n📡 CHANNELS\n"+channels+"\n\n💳 PLANS\n"+planText+
+  await sendMessage(env, chatId, "📦 "+c.name+"\n\n"+(c.description || "No description")+
+    "\n\n📡 CONNECTED CHANNELS\n"+channels+"\n\n💳 SUBSCRIPTION OPTIONS\n"+optionText+
     "\n\n📚 Videos: "+(await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=?").bind(id).first()).n+
     "\nWelcome media: "+(c.welcome_media_file_id ? "Set" : "Not set"), kb(buttons));
 }
@@ -78,7 +78,7 @@ export async function handleCourseAdminMessage(message, env) {
     try {
       const r=await env.DB.prepare("INSERT INTO courses(name,description) VALUES (?,?)").bind(s.draft_name,description).run();
       await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
-      await sendMessage(env,chatId, "+s.draft_name+"\nNext, connect one or more Telegram channels and add subscription plans.",kb([[{text:"➕ Add first channel",callback_data:"course:channel:"+r.meta.last_row_id}],[{text:"⚙️ Open course settings",callback_data:"course:view:"+r.meta.last_row_id}]]));
+      await sendMessage(env,chatId,"✅ Plan created: "+s.draft_name+"\nNext, connect one or more Telegram channels and add subscription options.",kb([[{text:"➕ Add first channel",callback_data:"course:channel:"+r.meta.last_row_id}],[{text:"⚙️ Open plan settings",callback_data:"course:view:"+r.meta.last_row_id}]]));
     } catch (e) { await sendMessage(env,chatId,"Could not create plan. The name may already be in use."); }
     return true;
   }
@@ -109,19 +109,19 @@ export async function handleCourseAdminMessage(message, env) {
     const parts=text.split("|").map(x=>x.trim());
     const price=Number(parts[1]), days=Number(parts[2]);
     if (parts.length!==3 || !parts[0] || !Number.isFinite(price) || price<=0 || price>1000000 || !Number.isInteger(days) || days<1 || days>3650) {
-      await sendMessage(env,chatId,"Use this format: Plan name | price in ₹ | duration in days\nExample: Monthly | 99 | 30",cancelSetupKb); return true;
+      await sendMessage(env,chatId,"Use this format: Subscription option | price in ₹ | duration in days\nExample: Monthly | 99 | 30",cancelSetupKb); return true;
     }
     await env.DB.prepare("INSERT INTO plans(course_id,name,amount_paise,duration_days) VALUES (?,?,?,?)")
       .bind(s.course_id,parts[0].slice(0,50),Math.round(price*100),days).run();
     await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
-    await sendMessage(env,chatId,"✅ Subscription plan added.",kb([[{text:"➕ Add another plan",callback_data:"course:plan:"+s.course_id}],[{text:"⚙️ Plan settings",callback_data:"course:view:"+s.course_id}]]));
+    await sendMessage(env,chatId,"✅ Subscription option added.",kb([[{text:"➕ Add subscription option",callback_data:"course:plan:"+s.course_id}],[{text:"⚙️ Plan settings",callback_data:"course:view:"+s.course_id}]]));
     return true;
   }
   if (s.stage==="plan_edit") {
     const parts=text.split("|").map(x=>x.trim());
     const price=Number(parts[1]), days=Number(parts[2]), planId=Number(s.draft_name);
     if (parts.length!==3 || !parts[0] || !Number.isFinite(price) || price<=0 || price>1000000 || !Number.isInteger(days) || days<1 || days>3650 || !Number.isInteger(planId)) {
-      await sendMessage(env,chatId,"Use: Plan name | price in ₹ | duration in days",cancelSetupKb); return true;
+      await sendMessage(env,chatId,"Use: Subscription option | price in ₹ | duration in days",cancelSetupKb); return true;
     }
     await env.DB.prepare("UPDATE plans SET name=?,amount_paise=?,duration_days=? WHERE id=? AND course_id=?")
       .bind(parts[0].slice(0,50),Math.round(price*100),days,planId,s.course_id).run();
@@ -136,7 +136,7 @@ export async function handleCourseAdminMessage(message, env) {
       await env.DB.prepare("UPDATE courses SET "+column+"=?,updated_at=datetime('now') WHERE id=?")
         .bind(text.slice(0,s.stage==="rename"?70:500),s.course_id).run();
       await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
-      await sendMessage(env,chatId,"✅ Plan updated.",kb([[{text:"⚙️ Back to course",callback_data:"course:view:"+s.course_id}]]));
+      await sendMessage(env,chatId,"✅ Plan updated.",kb([[{text:"⚙️ Back to plan",callback_data:"course:view:"+s.course_id}]]));
     } catch { await sendMessage(env,chatId,"Could not update. The plan name may already exist."); }
     return true;
   }
@@ -186,7 +186,7 @@ export async function handleCourseAdminCallback(query, env) {
   if (action==="channel" || action==="plan" || action==="rename" || action==="desc" || action==="welcome") {
     const stage={channel:"channel",plan:"plan",rename:"rename",desc:"description",welcome:"welcome_media"}[action];
     await setStage(env,adminId,stage,id);
-    const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new plan description.",welcome:"Send the welcome photo, GIF or video."}[action];
+    const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send subscription option as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new plan description.",welcome:"Send the welcome photo, GIF or video."}[action];
     await sendMessage(env,chatId,prompt,cancelSetupKb);
     return true;
   }
