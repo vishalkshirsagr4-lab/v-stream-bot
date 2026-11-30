@@ -1,8 +1,9 @@
 name: Validate V-Stream
 
 on:
+  push:
+    branches: ["**"]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -15,20 +16,9 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          set -e
           for file in src/*.js; do
-            echo "Checking $file"
             node --check "$file"
           done
-      - name: Validate D1 migration SQL
-        run: |
-          python3 - <<'PY'
-          import glob
-          import sqlite3
-          db = sqlite3.connect(":memory:")
-          db.execute("PRAGMA foreign_keys = ON")
-          for path in sorted(glob.glob("migrations/*.sql")):
-              print("Applying", path)
-              with open(path, encoding="utf-8") as f:
-                  db.executescript(f.read())
-          print("All migrations applied successfully.")
-          PY
+      - name: Validate D1 migrations and multi-course schema
+        run: python3 scripts/validate-migrations.py
