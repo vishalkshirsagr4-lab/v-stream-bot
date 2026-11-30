@@ -1,6 +1,7 @@
 import { sendMessage, telegramCall } from "./telegram-api.js";
+import { isOwner } from "./auth.js";
 
-const owner = (id, env) => (env.ADMIN_IDS || "").split(",").map(x => x.trim()).includes(String(id));
+const owner = isOwner;
 const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
 
 async function dashboard(env, chatId) {
@@ -27,7 +28,7 @@ async function viewCourse(env, chatId, id) {
     [{text:"✏️ Rename",callback_data:"course:rename:"+id},{text:"📝 Description",callback_data:"course:desc:"+id}],
     [{text:"🖼 Set/update welcome media",callback_data:"course:welcome:"+id},{text:"🗑 Clear welcome",callback_data:"course:welcomeclear:"+id}],
     [{text:c.active ? "⏸ Disable course" : "▶️ Enable course",callback_data:"course:toggle:"+id}],
-    [{text:"🗑 Delete course",callback_data:"course:delete:"+id}],
+    [{text:"📦 Archive course",callback_data:"course:delete:"+id}],
     [{text:"⬅️ All courses",callback_data:"course:list"}]
   ];
   await sendMessage(env, chatId, "🎓 "+c.name+"\n\n"+(c.description || "No description")+
