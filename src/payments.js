@@ -1,5 +1,6 @@
 import { sendMessage } from "./telegram-api.js";
 import { getAdminIds } from "./auth.js";
+import { SUPPORT_HTML, SUPPORT_TEXT, SUPPORT_KEYBOARD } from "./support.js";
 
 export async function createManualPaymentRequest(env, telegramId, planId) {
   if (!env.UPI_ID || !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(env.UPI_ID)) {
@@ -30,7 +31,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
   const utr = String(utrText || "").trim().toUpperCase();
   if (!Number.isSafeInteger(requestId) || requestId < 1 || !/^[A-Z0-9]{8,30}$/.test(utr)) {
     await sendMessage(env, chatId,
-      "Format: /utr REQUEST_ID UTR_NUMBER\nExample: /utr 12 123456789012");
+      "<b>Format:</b> <code>/utr REQUEST_ID UTR_NUMBER</code>\n<blockquote>Example: <code>/utr 12 123456789012</code></blockquote>"+SUPPORT_HTML, { parse_mode: "HTML", ...SUPPORT_KEYBOARD });
     return;
   }
 
@@ -42,12 +43,12 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
 
     if (!result.meta.changes) {
       await sendMessage(env, chatId,
-        "I couldn't match that request. Check the request ID, and make sure it hasn't already been submitted.");
+        "I couldn't match that request. Check the request ID, and make sure it hasn't already been submitted."+SUPPORT_TEXT, SUPPORT_KEYBOARD);
       return;
     }
   } catch (error) {
     if (String(error && error.message || error).toLowerCase().includes("unique")) {
-      await sendMessage(env, chatId, "That UTR has already been submitted. Please check the number or contact support.");
+      await sendMessage(env, chatId, "That UTR has already been submitted. Please check the number."+SUPPORT_TEXT, SUPPORT_KEYBOARD);
       return;
     }
     throw error;
@@ -55,8 +56,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
 
   try {
     await sendMessage(env, chatId,
-      "🧾 UTR received for payment request #" + requestId +
-      ". Your subscription is pending admin verification. It will activate only after the payment is confirmed in the receiving account.");
+      "<b>🧾 UTR received · Request #"+requestId+"</b>\n<blockquote>Your subscription is pending admin verification. It activates only after the payment is confirmed in the receiving account.</blockquote>"+SUPPORT_HTML, { parse_mode: "HTML", ...SUPPORT_KEYBOARD });
   } catch (error) {
     console.error("Could not acknowledge UTR submission to buyer:", error);
   }
@@ -141,7 +141,7 @@ export async function rejectManualPayment(env, paymentId, adminId, reason) {
 
   try {
     await sendMessage(env, record.telegram_id,
-      "❌ Your payment request #" + id + " could not be verified. Please contact the administrator if you believe this is a mistake.");
+      "<b>❌ Payment request #"+id+" could not be verified.</b>\nPlease contact support if you believe this is a mistake."+SUPPORT_HTML, { parse_mode: "HTML", ...SUPPORT_KEYBOARD });
   } catch (error) {
     console.error("Payment rejection notification failed:", error);
   }
