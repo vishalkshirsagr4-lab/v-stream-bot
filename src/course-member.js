@@ -58,7 +58,7 @@ async function randomVideo(db,userId,courseId) {
 }
 
 async function deliver(env,chatId,userId,video,courseId) {
-  const sent=await sendVideo(env,chatId,video.file_id,video.caption || "",true,{reply_markup:{inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Plans",callback_data:"member:courses"}]]}});
+  const sent=await sendVideo(env,chatId,video.file_id,video.caption || "",true,{reply_markup:{inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Choose plan",callback_data:"member:courses"}]]}});
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
   await env.DB.prepare("INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours'))").bind(String(chatId),sent.message_id).run();
   return sent;
@@ -153,9 +153,9 @@ export async function handleCourseMemberCallback(query,env) {
 
 export async function handleCourseMemberText(message,env) {
   const text=String(message.text || "").trim();
-  if (!["🎲 Random Video","👑 My Subscription","🎁 Trial Videos","💳 Subscription","📦 Choose Plan","📦 Choose Plan"].includes(text)) return false;
+  if (!["🎲 Random Video","👑 My Subscription","🎁 Trial Videos","💳 Subscription","📦 Choose Plan","🎓 Choose Course"].includes(text)) return false;
   const chatId=message.chat.id,userId=String(message.from.id);
-  if (text==="📦 Choose Plan" || text==="📦 Choose Plan") { await sendCourseList(env,chatId); return true; }
+  if (text==="📦 Choose Plan" || text==="🎓 Choose Course") { await sendCourseList(env,chatId); return true; }
   const c=await selectedCourse(env,userId);
   if (!c) { await sendCourseList(env,chatId); return true; }
   if (text==="🎲 Random Video") await random(env,chatId,userId,c.id);
