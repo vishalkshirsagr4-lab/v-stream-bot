@@ -5,7 +5,7 @@ workers_dev = true
 
 [vars]
 BOT_USERNAME = "Softsonic_bot"
-DEVELOPER_USERNAME = "@Mikhasa_866"
+DEVELOPER_USERNAME = "@Name_8861"
 DEVELOPER_ID = "7706195761"
 UPI_PAYEE_NAME = "Vishal kshirasagar"
 TRIAL_VIDEO_LIMIT = "5"
