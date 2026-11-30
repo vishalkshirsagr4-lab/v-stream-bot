@@ -1,5 +1,6 @@
 import { sendMessage, sendVideo, telegramCall } from "./telegram-api.js";
 import { createManualPaymentRequest } from "./payments.js";
+import { SUPPORT_HTML, SUPPORT_BUTTON } from "./support.js";
 
 const home = id => ({ reply_markup: { inline_keyboard: [[{text:"📦 Choose another plan",callback_data:"member:courses"}],[{text:"❓ Help",callback_data:"help"}]] } });
 const money = n => "₹" + (Number(n || 0) / 100).toFixed(2);
@@ -113,10 +114,10 @@ async function purchase(env,chatId,userId,planId) {
     const amount=(request.plan.amount_paise/100).toFixed(2);
     const uri="upi://pay?pa="+encodeURIComponent(request.upiId)+"&pn="+encodeURIComponent(request.payeeName)+"&am="+encodeURIComponent(amount)+"&cu=INR&tn="+encodeURIComponent("V-Stream request #"+request.id);
     const qr="https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data="+encodeURIComponent(uri);
-    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"📲 <b>SUBSCRIPTION PAYMENT</b>\n\n📦 Selected plan: <b>"+esc(request.course.name)+"</b>\n💳 Subscription option: <b>"+esc(request.plan.name)+"</b>\n💰 Amount: <b>₹"+amount+"</b>\n🧾 Request: #"+request.id+"\n\n<blockquote>Scan with your UPI app. Verify the payee and amount before paying. Never share your UPI PIN or OTP.</blockquote>",parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[{text:"⬅️ Back to subscription options",callback_data:"member:plans:"+request.course.id}]]}});
+    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"<b>💳 𝗦𝗨𝗕𝗦𝗖𝗥𝗜𝗣𝗧𝗜𝗢𝗡 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n\n<blockquote>📦 Selected plan: <b>"+esc(request.course.name)+"</b>\n💳 Subscription option: <b>"+esc(request.plan.name)+"</b>\n💰 Amount: <b>₹"+amount+"</b>\n🧾 Request: #"+request.id+"\n\nScan with your UPI app. Verify the payee and amount before paying. Never share your UPI PIN or OTP.</blockquote>\n"+SUPPORT_HTML,parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[SUPPORT_BUTTON],[{text:"⬅️ Back to subscription options",callback_data:"member:plans:"+request.course.id}]]}});
   } catch(e) {
     console.error("Plan payment request failed:",e);
-    return sendMessage(env,chatId,"Payment request could not be started. Please contact the administrator.");
+    return sendMessage(env,chatId,"<b>⚠️ Payment request could not be started.</b>\n"+SUPPORT_HTML,{parse_mode:"HTML",reply_markup:{inline_keyboard:[[SUPPORT_BUTTON]]}});
   }
 }
 
