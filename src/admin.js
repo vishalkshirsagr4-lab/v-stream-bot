@@ -1,10 +1,13 @@
 import { sendMessage, telegramCall } from "./telegram-api.js";
 import { handleManualPaymentAdminCommand } from "./manual-payment-admin.js";
 import { handleAdminExtraCommand, handleAdminExtraMessage } from "./admin-extra.js";
+import { handleCourseAdminCommand, handleCourseAdminMessage } from "./course-admin.js";
 
 
 const ADMIN_COMMANDS = [
   { command: "helpadmin", description: "Show all administrator commands" },
+  { command: "courses", description: "Manage courses and channels" },
+  { command: "addcourse", description: "Create a course" },
   { command: "setwelcome", description: "Set or update welcome media and text" },
   { command: "deletewelcome", description: "Remove custom welcome media and text" },
   { command: "cancelwelcome", description: "Cancel welcome setup" },
@@ -54,6 +57,7 @@ export async function handleAdminMessage(message, env) {
   if (!message.from || !message.chat || message.chat.type !== "private") return false;
   const adminId = String(message.from.id);
   if (!isAdmin(adminId, env)) return false;
+  if (await handleCourseAdminMessage(message, env)) return true;
   if (await handleAdminExtraMessage(message, env)) return true;
   const session = await env.DB.prepare(
     "SELECT stage, media_type, media_file_id FROM admin_welcome_sessions WHERE admin_id=?"
@@ -128,7 +132,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
     "/setwelcome", "/deletewelcome", "/cancelwelcome",
     "/stats", "/users", "/search", "/payments", "/broadcast", "/confirmbroadcast", "/cancelbroadcast", "/send", "/ban", "/unban", "/addplan",
     "/activateplan", "/deactivateplan", "/plansadmin", "/helpadmin",
-    "/videos", "/removevideo", "/grant", "/checkchannel"
+    "/videos", "/removevideo", "/grant", "/checkchannel", "/courses", "/addcourse"
   ];
   if (!adminCommands.includes(command)) return false;
   if (!isAdmin(userId, env)) {
@@ -136,6 +140,7 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
     return true;
   }
 
+  if (await handleCourseAdminCommand(message, env, command)) return true;
   if (await handleAdminExtraCommand(message, env, command, args)) return true;
 
   if (command === "/helpadmin") {
