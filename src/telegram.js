@@ -139,14 +139,14 @@ export async function handleCallback(query, env) {
     const paymentId = Number(query.data.slice(5));
     if (!Number.isSafeInteger(paymentId) || paymentId < 1) return sendMessage(env, chatId, "Invalid payment request.", backPlansMarkup());
     const payment = await env.DB.prepare(
-      "SELECT id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
+      "SELECT id, course_id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
     ).bind(paymentId, userId).first();
     if (!payment) return sendMessage(env, chatId, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
     await env.DB.prepare(
       "INSERT INTO payment_utr_sessions(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
       "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=excluded.updated_at"
     ).bind(userId, paymentId).run();
-    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", backPlansMarkup());
+    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to course plans",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
