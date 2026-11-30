@@ -94,7 +94,12 @@ export async function handleCourseAdminMessage(message, env) {
         .bind(s.course_id,String(chat.id),chat.title || chat.username || String(chat.id)).run();
       await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
       await sendMessage(env,chatId,"✅ Channel connected: "+(chat.title || chat.id)+"\nNew video posts in this channel will be indexed for this course.",kb([[{text:"➕ Add another channel",callback_data:"course:channel:"+s.course_id}],[{text:"⚙️ Course settings",callback_data:"course:view:"+s.course_id}]]));
-    } catch (e) { await sendMessage(env,chatId,"Telegram could not verify this channel. Check its ID/username and ensure the bot is an administrator. Details: "+String(e.message || e).slice(0,180)); }
+    } catch (e) {
+      const detail=String(e.message || e);
+      await sendMessage(env,chatId,detail.toLowerCase().includes("unique")
+        ? "This channel is already assigned to another course. Remove it from that course first."
+        : "Telegram could not verify this channel. Check its ID/username and ensure the bot is an administrator. Details: "+detail.slice(0,180));
+    }
     return true;
   }
   if (s.stage==="plan") {
@@ -197,7 +202,7 @@ export async function handleCourseAdminCallback(query, env) {
   if (action==="channelremove") {
     const rowId=id, courseId=Number(p[3]);
     if (!Number.isInteger(courseId) || courseId<1) return true;
-    await env.DB.prepare("UPDATE course_channels SET active=0 WHERE id=? AND course_id=?").bind(rowId,courseId).run();
+    await env.DB.prepare("DELETE FROM course_channels WHERE id=? AND course_id=?").bind(rowId,courseId).run();
     await viewCourse(env,chatId,courseId); return true;
   }
   if (action==="plantoggle") {
