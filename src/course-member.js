@@ -119,7 +119,7 @@ async function purchase(env,chatId,userId,planId) {
 export async function handleCourseMemberCallback(query,env) {
   let data=String(query.data || "");
   const legacy=["trial","plans","random"];
-  const isLegacy=legacy.includes(data) || data.startsWith("buy:");
+  const isLegacy=legacy.includes(data) || data.startsWith("buy:") || data==="back:plans";
   const chatId=query.message?.chat?.id, userId=String(query.from?.id || "");
   if (!data.startsWith("member:") && !isLegacy) return false;
   if (!chatId || !userId) return true;
@@ -127,7 +127,7 @@ export async function handleCourseMemberCallback(query,env) {
     if (data.startsWith("buy:")) return purchase(env,chatId,userId,Number(data.slice(4)));
     const current=await selectedCourse(env,userId);
     if (!current) { await sendCourseList(env,chatId); return true; }
-    data="member:"+data+":"+current.id;
+    data="member:"+(data==="back:plans" ? "plans" : data)+":"+current.id;
   }
   const p=data.split(":");
   const action=p[1], id=Number(p[2]);
