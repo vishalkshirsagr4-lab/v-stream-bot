@@ -10,7 +10,7 @@ async function dashboard(env, chatId) {
   const courses = rows.results || [];
   const buttons = [[{text:"➕ Add plan",callback_data:"course:add"}]];
   for (const c of courses) buttons.push([{text:(c.active ? "🟢 " : "⚪ ") + String(c.name).slice(0,22) + " · " + c.channels + "ch · " + c.videos + "v",callback_data:"course:view:"+c.id}]);
-  await sendMessage(env, chatId, "📦 PLAN CONTROL CENTER\n\nManage plan channels, subscription options, welcome media and availability here. Changes are stored in D1; no per-course Cloudflare secrets are needed.", kb(buttons));
+  await sendMessage(env, chatId, "📦 PLAN CONTROL CENTER\n\nManage plan channels, subscription options, welcome media and availability here. Changes are stored in D1; no per-plan Cloudflare secrets are needed.", kb(buttons));
 }
 
 async function viewCourse(env, chatId, id) {
@@ -96,11 +96,11 @@ export async function handleCourseAdminMessage(message, env) {
       await env.DB.prepare("INSERT INTO course_channels(course_id,channel_id,channel_title) VALUES (?,?,?) ON CONFLICT(course_id,channel_id) DO UPDATE SET channel_title=excluded.channel_title,active=1")
         .bind(s.course_id,String(chat.id),chat.title || chat.username || String(chat.id)).run();
       await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
-      await sendMessage(env,chatId,"✅ Channel connected: "+(chat.title || chat.id)+"\nNew video posts in this channel will be indexed for this course.",kb([[{text:"➕ Add another channel",callback_data:"course:channel:"+s.course_id}],[{text:"⚙️ Plan settings",callback_data:"course:view:"+s.course_id}]]));
+      await sendMessage(env,chatId,"✅ Channel connected: "+(chat.title || chat.id)+"\nNew video posts in this channel will be indexed for this plan.",kb([[{text:"➕ Add another channel",callback_data:"course:channel:"+s.course_id}],[{text:"⚙️ Plan settings",callback_data:"course:view:"+s.course_id}]]));
     } catch (e) {
       const detail=String(e.message || e);
       await sendMessage(env,chatId,detail.toLowerCase().includes("unique")
-        ? "This channel is already assigned to another course. Remove it from that course first."
+        ? "This channel is already assigned to another plan. Remove it from that plan first."
         : "Telegram could not verify this channel. Check its ID/username and ensure the bot is an administrator. Details: "+detail.slice(0,180));
     }
     return true;
@@ -178,7 +178,7 @@ export async function handleCourseAdminCallback(query, env) {
   }
   if (action==="add") {
     await setStage(env,adminId,"new_name");
-    await sendMessage(env,chatId,"Send the new course name. Example: Java Masterclass",cancelSetupKb);
+    await sendMessage(env,chatId,"Send the new plan name. Example: Java Masterclass",cancelSetupKb);
     return true;
   }
   if (!Number.isInteger(id) || id<1) return true;
@@ -186,7 +186,7 @@ export async function handleCourseAdminCallback(query, env) {
   if (action==="channel" || action==="plan" || action==="rename" || action==="desc" || action==="welcome") {
     const stage={channel:"channel",plan:"plan",rename:"rename",desc:"description",welcome:"welcome_media"}[action];
     await setStage(env,adminId,stage,id);
-    const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new course description.",welcome:"Send the welcome photo, GIF or video."}[action];
+    const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new plan description.",welcome:"Send the welcome photo, GIF or video."}[action];
     await sendMessage(env,chatId,prompt,cancelSetupKb);
     return true;
   }
@@ -228,7 +228,7 @@ export async function handleCourseAdminCallback(query, env) {
     await env.DB.prepare("UPDATE courses SET active=0,updated_at=datetime('now') WHERE id=?").bind(id).run();
     await env.DB.prepare("UPDATE course_channels SET active=0 WHERE course_id=?").bind(id).run();
     await env.DB.prepare("UPDATE plans SET active=0 WHERE course_id=?").bind(id).run();
-    await sendMessage(env,chatId,"📦 Course archived. It is hidden from users; historical payments, subscriptions and videos are preserved. You can re-enable it from the course list.");
+    await sendMessage(env,chatId,"📦 Plan archived. It is hidden from users; historical payments, subscriptions and videos are preserved. You can re-enable it from the plan list.");
     await dashboard(env,chatId); return true;
   }
   if (action==="deleteconfirm") {
@@ -241,7 +241,7 @@ export async function handleCourseAdminCallback(query, env) {
       "SELECT COUNT(*) AS n FROM subscriptions s LEFT JOIN payments p ON p.id=s.payment_id LEFT JOIN plans pl ON pl.id=p.plan_id WHERE s.course_id=? OR p.course_id=? OR pl.course_id=?"
     ).bind(id,id,id).first();
     if (Number(history?.n || 0)>0 || Number(subs?.n || 0)>0) {
-      await sendMessage(env,chatId,"⚠️ This course has payment or subscription history. Permanent deletion is blocked to protect financial records. Use Archive course instead; it hides the course from users and preserves history.");
+      await sendMessage(env,chatId,"⚠️ This plan has payment or subscription history. Permanent deletion is blocked to protect financial records. Use Archive plan instead; it hides the plan from users and preserves history.");
       await viewCourse(env,chatId,id); return true;
     }
     await sendMessage(env,chatId,"⚠️ Permanently delete <b>"+String(course.name).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</b>? This removes its videos, channels, plans and trial balances. This cannot be undone.",{
@@ -283,7 +283,7 @@ export async function handleCourseAdminCallback(query, env) {
       await dashboard(env,chatId);
     } catch (e) {
       console.error("Permanent course deletion failed:",e);
-      await sendMessage(env,chatId,"Could not permanently delete this course because related records still exist. The course has not been intentionally archived; review the database references and use Archive course to hide it safely.");
+      await sendMessage(env,chatId,"Could not permanently delete this plan because related records still exist. The plan has not been intentionally archived; review the database references and use Archive plan to hide it safely.");
     }
     return true;
   }
