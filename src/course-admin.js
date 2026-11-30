@@ -3,6 +3,7 @@ import { isOwner } from "./auth.js";
 
 const owner = isOwner;
 const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
+const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:cancelsetup"}]]);
 
 async function dashboard(env, chatId) {
   const rows = await env.DB.prepare("SELECT c.id,c.name,c.active,(SELECT COUNT(*) FROM course_channels cc WHERE cc.course_id=c.id AND cc.active=1) AS channels,(SELECT COUNT(*) FROM plans p WHERE p.course_id=c.id AND p.active=1) AS plans,(SELECT COUNT(*) FROM videos v WHERE v.course_id=c.id) AS videos FROM courses c ORDER BY c.id").all();
@@ -48,7 +49,7 @@ export async function handleCourseAdminCommand(message, env, command) {
   if (command === "/courses") { await dashboard(env,message.chat.id); return true; }
   if (command === "/addcourse") {
     await setStage(env,String(message.from.id),"new_name");
-    await sendMessage(env,message.chat.id,"Send the new course name. Example: Python Complete Course\n\nSend /cancelcourse to cancel.");
+    await sendMessage(env,message.chat.id,"Send the new course name. Example: Python Complete Course\n\nYou can also use /cancel or /cancelcourse.",cancelSetupKb);
     return true;
   }
   return false;
@@ -61,15 +62,15 @@ export async function handleCourseAdminMessage(message, env) {
   if (!s) return false;
   const chatId=message.chat.id;
   const text=String(message.text || message.caption || "").trim();
-  if (text==="/cancelcourse") {
+  if (text==="/cancelcourse" || text==="/cancel") {
     await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
     await sendMessage(env,chatId,"Course setup cancelled.");
     return true;
   }
   if (s.stage==="new_name") {
-    if (!text || text.startsWith("/") || text.length>70) { await sendMessage(env,chatId,"Send a course name (1–70 characters)."); return true; }
+    if (!text || text.startsWith("/") || text.length>70) { await sendMessage(env,chatId,"Send a course name (1–70 characters).",cancelSetupKb); return true; }
     await env.DB.prepare("UPDATE admin_course_sessions SET stage='new_description',draft_name=? WHERE admin_id=?").bind(text,adminId).run();
-    await sendMessage(env,chatId,"Now send a short course description, or send - to skip.");
+    await sendMessage(env,chatId,"Now send a short course description, or send - to skip.",cancelSetupKb);
     return true;
   }
   if (s.stage==="new_description") {
@@ -83,7 +84,7 @@ export async function handleCourseAdminMessage(message, env) {
   }
   if (s.stage==="channel") {
     if (!/^-100\d{5,}$/.test(text) && !/^@?[A-Za-z][A-Za-z0-9_]{4,}$/.test(text)) {
-      await sendMessage(env,chatId,"Send the channel numeric ID (usually starts with -100) or public @username."); return true;
+      await sendMessage(env,chatId,"Send the channel numeric ID (usually starts with -100) or public @username.",cancelSetupKb); return true;
     }
     try {
       const chat=await telegramCall(env,"getChat",{chat_id:text});
@@ -108,7 +109,7 @@ export async function handleCourseAdminMessage(message, env) {
     const parts=text.split("|").map(x=>x.trim());
     const price=Number(parts[1]), days=Number(parts[2]);
     if (parts.length!==3 || !parts[0] || !Number.isFinite(price) || price<=0 || price>1000000 || !Number.isInteger(days) || days<1 || days>3650) {
-      await sendMessage(env,chatId,"Use this format: Plan name | price in ₹ | duration in days\nExample: Monthly | 99 | 30"); return true;
+      await sendMessage(env,chatId,"Use this format: Plan name | price in ₹ | duration in days\nExample: Monthly | 99 | 30",cancelSetupKb); return true;
     }
     await env.DB.prepare("INSERT INTO plans(course_id,name,amount_paise,duration_days) VALUES (?,?,?,?)")
       .bind(s.course_id,parts[0].slice(0,50),Math.round(price*100),days).run();
@@ -120,7 +121,7 @@ export async function handleCourseAdminMessage(message, env) {
     const parts=text.split("|").map(x=>x.trim());
     const price=Number(parts[1]), days=Number(parts[2]), planId=Number(s.draft_name);
     if (parts.length!==3 || !parts[0] || !Number.isFinite(price) || price<=0 || price>1000000 || !Number.isInteger(days) || days<1 || days>3650 || !Number.isInteger(planId)) {
-      await sendMessage(env,chatId,"Use: Plan name | price in ₹ | duration in days"); return true;
+      await sendMessage(env,chatId,"Use: Plan name | price in ₹ | duration in days",cancelSetupKb); return true;
     }
     await env.DB.prepare("UPDATE plans SET name=?,amount_paise=?,duration_days=? WHERE id=? AND course_id=?")
       .bind(parts[0].slice(0,50),Math.round(price*100),days,planId,s.course_id).run();
@@ -129,7 +130,7 @@ export async function handleCourseAdminMessage(message, env) {
     return true;
   }
   if (s.stage==="rename" || s.stage==="description") {
-    if (!text || text.startsWith("/")) { await sendMessage(env,chatId,"Send the new text, or /cancelcourse."); return true; }
+    if (!text || text.startsWith("/")) { await sendMessage(env,chatId,"Send the new text, or /cancel.",cancelSetupKb); return true; }
     const column=s.stage==="rename" ? "name" : "description";
     try {
       await env.DB.prepare("UPDATE courses SET "+column+"=?,updated_at=datetime('now') WHERE id=?")
@@ -144,13 +145,13 @@ export async function handleCourseAdminMessage(message, env) {
     if (message.photo?.length) { type="photo"; fileId=message.photo[message.photo.length-1].file_id; }
     else if (message.animation) { type="animation"; fileId=message.animation.file_id; }
     else if (message.video) { type="video"; fileId=message.video.file_id; }
-    if (!type) { await sendMessage(env,chatId,"Send a photo, GIF or video for this course welcome."); return true; }
+    if (!type) { await sendMessage(env,chatId,"Send a photo, GIF or video for this course welcome.",cancelSetupKb); return true; }
     await env.DB.prepare("UPDATE admin_course_sessions SET stage='welcome_text',draft_welcome_media_type=?,draft_welcome_media_file_id=? WHERE admin_id=?").bind(type,fileId,adminId).run();
-    await sendMessage(env,chatId,"Now send the welcome caption/text for this course.");
+    await sendMessage(env,chatId,"Now send the welcome caption/text for this course.",cancelSetupKb);
     return true;
   }
   if (s.stage==="welcome_text") {
-    if (!text) { await sendMessage(env,chatId,"Send welcome text."); return true; }
+    if (!text) { await sendMessage(env,chatId,"Send welcome text.",cancelSetupKb); return true; }
     await env.DB.prepare("UPDATE courses SET welcome_media_type=?,welcome_media_file_id=?,welcome_text=?,updated_at=datetime('now') WHERE id=?")
       .bind(s.draft_welcome_media_type,s.draft_welcome_media_file_id,text.slice(0,3000),s.course_id).run();
     await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
@@ -169,9 +170,15 @@ export async function handleCourseAdminCallback(query, env) {
   const p=data.split(":");
   const action=p[1], id=Number(p[2]);
   if (action==="list") { await dashboard(env,chatId); return true; }
+  if (action==="cancelsetup") {
+    await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
+    await sendMessage(env,chatId,"✖️ Setup cancelled. No pending course changes were saved.");
+    await dashboard(env,chatId);
+    return true;
+  }
   if (action==="add") {
     await setStage(env,adminId,"new_name");
-    await sendMessage(env,chatId,"Send the new course name. Example: Java Masterclass");
+    await sendMessage(env,chatId,"Send the new course name. Example: Java Masterclass",cancelSetupKb);
     return true;
   }
   if (!Number.isInteger(id) || id<1) return true;
@@ -180,7 +187,7 @@ export async function handleCourseAdminCallback(query, env) {
     const stage={channel:"channel",plan:"plan",rename:"rename",desc:"description",welcome:"welcome_media"}[action];
     await setStage(env,adminId,stage,id);
     const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send plan details as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new course name.",description:"Send the new course description.",welcome:"Send the welcome photo, GIF or video."}[action];
-    await sendMessage(env,chatId,prompt);
+    await sendMessage(env,chatId,prompt,cancelSetupKb);
     return true;
   }
   if (action==="planedit") {
