@@ -3,7 +3,56 @@ import { isOwner } from "./auth.js";
 
 const owner = isOwner;
 const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
-const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:cancelsetup"}]]);
+const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:cancelsetup"}]]);\n\nconst channelPickerKb = {
+  reply_markup: {
+    keyboard: [[{
+      text: "📡 Select Channel from Telegram",
+      request_chat: {
+        request_id: 73142,
+        chat_is_channel: true,
+        user_administrator_rights: { can_manage_chat: true, can_post_messages: true },
+        bot_administrator_rights: { can_manage_chat: true },
+        request_title: true,
+        request_username: true
+      }
+    }], [{ text: "✖️ Cancel setup" }]],
+    resize_keyboard: true,
+    one_time_keyboard: true
+  }
+};
+
+async function connectSelectedChannel(env, adminId, chatId, courseId, selectedChatId) {
+  try {
+    const chat = await telegramCall(env, "getChat", { chat_id: selectedChatId });
+    if (chat.type !== "channel") {
+      await sendMessage(env, chatId, "Please select a Telegram channel, not a group or private chat.", channelPickerKb);
+      return false;
+    }
+    const me = await telegramCall(env, "getMe", {});
+    const member = await telegramCall(env, "getChatMember", { chat_id: chat.id, user_id: me.id });
+    if (member.status !== "administrator" && member.status !== "creator") {
+      await sendMessage(env, chatId, "The bot is not an administrator in " + (chat.title || "that channel") + ". Grant it channel administrator access, then select the channel again.", channelPickerKb);
+      return false;
+    }
+    await env.DB.prepare("INSERT INTO course_channels(course_id,channel_id,channel_title) VALUES (?,?,?) ON CONFLICT(course_id,channel_id) DO UPDATE SET channel_title=excluded.channel_title,active=1")
+      .bind(courseId, String(chat.id), chat.title || chat.username || String(chat.id)).run();
+    await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
+    await sendMessage(env, chatId, "✅ Channel connected: " + (chat.title || chat.id) + "\nNew video posts in this channel will be indexed for this plan.", { reply_markup: { remove_keyboard: true } });
+    await sendMessage(env, chatId, "What would you like to do next?", kb([
+      [{ text: "➕ Add another channel", callback_data: "course:channel:" + courseId }],
+      [{ text: "⚙️ Plan settings", callback_data: "course:view:" + courseId }]
+    ]));
+    return true;
+  } catch (e) {
+    const detail = String(e.message || e);
+    const friendly = detail.toLowerCase().includes("chat not found")
+      ? "Telegram cannot find this channel for the bot. Make sure the correct channel was selected and the bot has been added as an administrator."
+      : "Could not verify the selected channel. Check that the bot is an administrator. Details: " + detail.slice(0, 150);
+    await sendMessage(env, chatId, "⚠️ " + friendly + "\n\nTry selecting it again below.", channelPickerKb);
+    return false;
+  }
+}
+
 
 async function dashboard(env, chatId) {
   const rows = await env.DB.prepare("SELECT c.id,c.name,c.active,(SELECT COUNT(*) FROM course_channels cc WHERE cc.course_id=c.id AND cc.active=1) AS channels,(SELECT COUNT(*) FROM plans p WHERE p.course_id=c.id AND p.active=1) AS plans,(SELECT COUNT(*) FROM videos v WHERE v.course_id=c.id) AS videos FROM courses c ORDER BY c.id").all();
@@ -83,25 +132,26 @@ export async function handleCourseAdminMessage(message, env) {
     return true;
   }
   if (s.stage==="channel") {
-    if (!/^-100\d{5,}$/.test(text) && !/^@?[A-Za-z][A-Za-z0-9_]{4,}$/.test(text)) {
-      await sendMessage(env,chatId,"Send the channel numeric ID (usually starts with -100) or public @username.",cancelSetupKb); return true;
+    if (!text) {
+      await sendMessage(env, chatId, "Tap the button below to choose a channel from your Telegram chat list. You can also send its numeric ID or public @username.", channelPickerKb);
+      return true;
+    }
+    if (!/^-100\\d{5,}$/.test(text) && !/^@?[A-Za-z][A-Za-z0-9_]{4,}$/.test(text)) {
+      await sendMessage(env, chatId, "Choose a channel using the button below, or send its numeric ID or public @username.", channelPickerKb);
+      return true;
     }
     try {
-      const chat=await telegramCall(env,"getChat",{chat_id:text});
-      const me=await telegramCall(env,"getMe",{});
-      const member=await telegramCall(env,"getChatMember",{chat_id:chat.id,user_id:me.id});
-      if (member.status!=="administrator" && member.status!=="creator") {
-        await sendMessage(env,chatId,"The bot is not an administrator in "+(chat.title || "that channel")+". Add it as admin and try again."); return true;
+      const chat = await telegramCall(env, "getChat", { chat_id: text });
+      if (chat.type !== "channel") {
+        await sendMessage(env, chatId, "That is not a channel. Please select a Telegram channel.", channelPickerKb);
+        return true;
       }
-      await env.DB.prepare("INSERT INTO course_channels(course_id,channel_id,channel_title) VALUES (?,?,?) ON CONFLICT(course_id,channel_id) DO UPDATE SET channel_title=excluded.channel_title,active=1")
-        .bind(s.course_id,String(chat.id),chat.title || chat.username || String(chat.id)).run();
-      await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
-      await sendMessage(env,chatId,"✅ Channel connected: "+(chat.title || chat.id)+"\nNew video posts in this channel will be indexed for this plan.",kb([[{text:"➕ Add another channel",callback_data:"course:channel:"+s.course_id}],[{text:"⚙️ Plan settings",callback_data:"course:view:"+s.course_id}]]));
+      await connectSelectedChannel(env, adminId, chatId, s.course_id, chat.id);
     } catch (e) {
-      const detail=String(e.message || e);
-      await sendMessage(env,chatId,detail.toLowerCase().includes("unique")
-        ? "This channel is already assigned to another plan. Remove it from that plan first."
-        : "Telegram could not verify this channel. Check its ID/username and ensure the bot is an administrator. Details: "+detail.slice(0,180));
+      const detail = String(e.message || e);
+      await sendMessage(env, chatId, detail.toLowerCase().includes("chat not found")
+        ? "Telegram cannot find this channel for the bot. The channel ID may be incorrect, or the bot has not been added to the channel. Add the bot as an administrator, then use Select Channel below."
+        : "Could not verify the channel. Check the bot's administrator access. Details: " + detail.slice(0, 150), channelPickerKb);
     }
     return true;
   }
@@ -186,8 +236,8 @@ export async function handleCourseAdminCallback(query, env) {
   if (action==="channel" || action==="plan" || action==="rename" || action==="desc" || action==="welcome") {
     const stage={channel:"channel",plan:"plan",rename:"rename",desc:"description",welcome:"welcome_media"}[action];
     await setStage(env,adminId,stage,id);
-    const prompt={channel:"Send the Telegram channel ID or public @username. The bot must already be a channel administrator.",plan:"Send subscription option as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new plan description.",welcome:"Send the welcome photo, GIF or video."}[action];
-    await sendMessage(env,chatId,prompt,cancelSetupKb);
+    const prompt={channel:"Choose a Telegram channel from your chat list using the button below. The bot must be granted administrator access. You can also send a channel ID or public @username.",plan:"Send subscription option as: Name | price in ₹ | duration in days. Example: Monthly | 99 | 30",rename:"Send the new plan name.",description:"Send the new plan description.",welcome:"Send the welcome photo, GIF or video."}[action];
+    await sendMessage(env,chatId,prompt,action==="channel"?channelPickerKb:cancelSetupKb);
     return true;
   }
   if (action==="planedit") {
