@@ -5,19 +5,20 @@ export async function createManualPaymentRequest(env, telegramId, planId) {
     throw new Error("A valid UPI_ID Worker secret is not configured");
   }
   const plan = await env.DB.prepare(
-    "SELECT id, name, amount_paise, duration_days FROM plans WHERE id=? AND active=1"
+    "SELECT id, course_id, name, amount_paise, duration_days FROM plans WHERE id=? AND active=1"
   ).bind(planId).first();
   if (!plan) throw new Error("Plan not found or inactive");
 
   const reference = "manual-" + crypto.randomUUID().replace(/-/g, "");
   const result = await env.DB.prepare(
-    "INSERT INTO payments(telegram_id, plan_id, plan_name, duration_days, payment_link_id, amount_paise, currency, status) " +
-    "VALUES (?, ?, ?, ?, ?, ?, 'INR', 'awaiting_payment')"
-  ).bind(String(telegramId), plan.id, plan.name, plan.duration_days, reference, plan.amount_paise).run();
+    "INSERT INTO payments(telegram_id, plan_id, course_id, plan_name, duration_days, payment_link_id, amount_paise, currency, status) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, 'INR', 'awaiting_payment')"
+  ).bind(String(telegramId), plan.id, plan.course_id, plan.name, plan.duration_days, reference, plan.amount_paise).run();
 
   return {
     id: Number(result.meta.last_row_id),
     plan,
+    course: await env.DB.prepare("SELECT id,name FROM courses WHERE id=?").bind(plan.course_id).first(),
     upiId: env.UPI_ID,
     payeeName: env.UPI_PAYEE_NAME || "Payment account"
   };
@@ -94,12 +95,12 @@ export async function approveManualPayment(env, paymentId, adminId) {
       "WHERE id=? AND status='pending_review' AND utr IS NOT NULL"
     ).bind(String(adminId), id),
     env.DB.prepare(
-      "INSERT OR IGNORE INTO subscriptions(payment_id, telegram_id, plan_name, starts_at, expires_at, status) " +
-      "SELECT id, telegram_id, plan_name, " +
+      "INSERT OR IGNORE INTO subscriptions(payment_id, telegram_id, course_id, plan_name, starts_at, expires_at, status) " +
+      "SELECT id, telegram_id, course_id, plan_name, " +
       "datetime(MAX(julianday('now'), COALESCE((SELECT MAX(julianday(expires_at)) FROM subscriptions " +
-      "WHERE telegram_id=payments.telegram_id AND status='active'), julianday('now')))), " +
+      "WHERE telegram_id=payments.telegram_id AND course_id=payments.course_id AND status='active'), julianday('now')))), " +
       "datetime(MAX(julianday('now'), COALESCE((SELECT MAX(julianday(expires_at)) FROM subscriptions " +
-      "WHERE telegram_id=payments.telegram_id AND status='active'), julianday('now'))) + duration_days), " +
+      "WHERE telegram_id=payments.telegram_id AND course_id=payments.course_id AND status='active'), julianday('now'))) + duration_days), " +
       "'active' FROM payments WHERE id=? AND status='paid'"
     ).bind(id)
   ]);
@@ -108,13 +109,13 @@ export async function approveManualPayment(env, paymentId, adminId) {
   if (!changed) return { ok: false, reason: "Request not found, already reviewed, or UTR not submitted." };
 
   const record = await env.DB.prepare(
-    "SELECT telegram_id, plan_name, expires_at FROM subscriptions WHERE payment_id=?"
+    "SELECT s.telegram_id, s.plan_name, s.expires_at, c.name AS course_name FROM subscriptions s LEFT JOIN courses c ON c.id=s.course_id WHERE s.payment_id=?"
   ).bind(id).first();
   if (record) {
     try {
       await sendMessage(env, record.telegram_id,
         "✅ Your payment was verified. Your " + record.plan_name +
-        " subscription is active until " + record.expires_at + " UTC.");
+        " subscription for " + (record.course_name || "your course") + " is active until " + record.expires_at + " UTC.");
     } catch (error) {
       console.error("Payment approval notification failed:", error);
     }
