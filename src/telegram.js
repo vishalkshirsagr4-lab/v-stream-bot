@@ -6,18 +6,22 @@ import { handlePaymentReviewCallback } from "./manual-payment-admin.js";
 import { handleAdminExtraCallback } from "./admin-extra.js";
 import { handleCourseAdminCallback } from "./course-admin.js";
 import { sendCourseList, handleCourseMemberCallback, handleCourseMemberText, handleCourseChannelPost } from "./course-member.js";
+import { DEVELOPER_USERNAME, SUPPORT_HTML, SUPPORT_BUTTON } from "./support.js";
 
 const HELP_TEXT =
-  "🎬 V-Stream — Member Commands\n\n" +
-  "/start — Open the welcome menu\n" +
-  "/help — Show this help\n" +
-  "/commands — Show available member commands\n" +
-  "/utr REQUEST_ID UTR_NUMBER — Submit your UPI reference\n\n" +
-  "🎁 Use Trial Videos for up to five free videos.\n" +
-  "💳 Use Subscription to view available subscription options.\n" +
-  "🎲 Random Video is available with an active subscription.\n" +
-  "👑 My Subscription shows your current plan and expiry.\n\n" +
-  "Administrator commands are not shown to members.";
+  "<b>🎬 𝗩-𝗦𝗧𝗥𝗘𝗔𝗠 · 𝗛𝗘𝗟𝗣 𝗖𝗘𝗡𝗧𝗘𝗥</b>\\n\\n" +
+  "<blockquote>🎁 <b>Trial Videos</b> — Watch up to five free videos.\\n" +
+  "💳 <b>Subscription</b> — Explore available subscription options.\\n" +
+  "🎲 <b>Random Video</b> — Available with an active subscription.\\n" +
+  "👑 <b>My Subscription</b> — Check your active plan and expiry.</blockquote>\\n\\n" +
+  "<b>⌨️ 𝗖𝗢𝗠𝗠𝗔𝗡𝗗𝗦</b>\\n" +
+  "<code>/start</code> — Open the welcome menu\\n" +
+  "<code>/help</code> — Show this help\\n" +
+  "<code>/commands</code> — Show member commands\\n" +
+  "<code>/utr REQUEST_ID UTR_NUMBER</code> — Submit your UPI reference\\n\\n" +
+  "<blockquote>🔐 Never share your UPI PIN, OTP or banking password.\\n" +
+  "👨‍💻 <b>Developer Support</b> — <a href=\"https://t.me/Name_8861\">@Name_8861</a></blockquote>\\n\\n" +
+  "<i>Administrator commands are available to authorized admins only.</i>";
 
 function trialLimit(env) {
   const n = Number(env.TRIAL_VIDEO_LIMIT || 5);
@@ -28,8 +32,8 @@ function welcomeMarkup(env) {
   const keyboard = [
     [{ text: "📦 Choose Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
-  const developerUsername = String(env.DEVELOPER_USERNAME || "").trim().replace(/^@/, "");
-  if (developerUsername) keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
+  const developerUsername = String(env.DEVELOPER_USERNAME || DEVELOPER_USERNAME).trim().replace(/^@/, "");
+  keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
   return { inline_keyboard: keyboard };
 }
 
@@ -96,7 +100,7 @@ export async function handleMessage(message, env) {
       catch (error) { console.error("Could not set chat command menu:", error); }
       return sendWelcome(env, chatId);
     }
-    if (command === "/help" || command === "/commands") return sendMessage(env, chatId, HELP_TEXT, { reply_markup: { inline_keyboard: [[{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
+    if (command === "/help" || command === "/commands") return sendMessage(env, chatId, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
     if (command === "/utr") return submitManualUtr(env, userId, args[0], args[1], chatId);
     if (await handleAdminCommand(message, env, command, args, text)) return;
     return sendMessage(env, chatId, "Unknown command. Send /help for available options.");
@@ -121,7 +125,7 @@ export async function handleMessage(message, env) {
   if (text === "👑 My Subscription") return showSubscription(env, chatId, userId);
   if (text === "🎁 Trial Videos") return deliverTrial(env, chatId, userId);
   if (text === "💳 Subscription") return showPlans(env, chatId);
-  if (text === "❓ Help") return sendMessage(env, chatId, HELP_TEXT, backHomeMarkup(env));
+  if (text === "❓ Help") return sendMessage(env, chatId, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
 }
 
 export async function handleCallback(query, env) {
@@ -138,7 +142,7 @@ export async function handleCallback(query, env) {
   if (await handleAdminExtraCallback(query, env)) return;
 
   if (query.data === "back:home") return sendWelcome(env, chatId);
-  if (query.data === "help") return sendMessage(env, chatId, HELP_TEXT, backHomeMarkup(env));
+  if (query.data === "help") return sendMessage(env, chatId, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
   if (query.data && query.data.startsWith("paid:")) {
     const paymentId = Number(query.data.slice(5));
     if (!Number.isSafeInteger(paymentId) || paymentId < 1) return sendMessage(env, chatId, "Invalid payment request.", backPlansMarkup());
@@ -236,15 +240,14 @@ async function startPurchase(env, chatId, userId, planId) {
     return telegramCall(env, "sendPhoto", {
       chat_id: chatId,
       photo: qrUrl,
-      caption: "📲 Scan this QR with your UPI app. Check the payee and amount in your UPI app before paying.\n\n" +
-        "Plan: " + request.plan.name + "\nAmount: ₹" + amount +
-        "\nPayment request: #" + request.id,
+      caption: "<b>💳 𝗦𝗨𝗕𝗦𝗖𝗥𝗜𝗣𝗧𝗜𝗢𝗡 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\\n\\n<blockquote>📦 Plan: <b>" + request.plan.name + "</b>\\n💰 Amount: <b>₹" + amount + "</b>\\n🧾 Request: <b>#" + request.id + "</b>\\n\\nScan this QR with your UPI app. Verify the payee and amount before paying.</blockquote>\\n" + SUPPORT_HTML,
+      parse_mode: "HTML",
       reply_markup: {
-        inline_keyboard: [[{ text: "✅ Paid — Submit UTR", callback_data: "paid:" + request.id }], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]]
+        inline_keyboard: [[{ text: "✅ Paid — Submit UTR", callback_data: "paid:" + request.id }], [SUPPORT_BUTTON], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]]
       }
     });
   } catch (error) {
     console.error("Could not create manual UPI request:", error);
-    return sendMessage(env, chatId, "UPI payment could not be started. Please contact the administrator.", backPlansMarkup());
+    return sendMessage(env, chatId, "<b>⚠️ Payment could not be started.</b>\\n" + SUPPORT_HTML, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]] } });
   }
 }
