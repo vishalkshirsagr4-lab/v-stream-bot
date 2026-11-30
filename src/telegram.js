@@ -123,23 +123,18 @@ export async function handleMessage(message, env) {
 export async function handleCallback(query, env) {
   if (await handlePaymentReviewCallback(query, env)) return;
   if (await handleCourseAdminCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
-  if (await handleCourseMemberCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
-  if (await handleAdminExtraCallback(query, env)) { await answerCallbackQuery(env, query.id); return; }
   const chatId = query.message && query.message.chat && query.message.chat.id;
   const userId = query.from && String(query.from.id);
   if (!chatId || !userId) return;
   await upsertUser(env.DB, query.from, trialLimit(env));
   await answerCallbackQuery(env, query.id);
-
   const user = await getUser(env.DB, userId);
   if (user && user.is_blocked) return sendMessage(env, chatId, "Your access to this bot is disabled.");
+  if (await handleCourseMemberCallback(query, env)) return;
+  if (await handleAdminExtraCallback(query, env)) return;
 
   if (query.data === "back:home") return sendWelcome(env, chatId);
-  if (query.data === "back:plans") return showPlans(env, chatId);
   if (query.data === "help") return sendMessage(env, chatId, HELP_TEXT, backHomeMarkup(env));
-  if (query.data === "trial") return deliverTrial(env, chatId, userId);
-  if (query.data === "random") return deliverRandom(env, chatId, userId);
-  if (query.data === "plans") return showPlans(env, chatId);
   if (query.data && query.data.startsWith("paid:")) {
     const paymentId = Number(query.data.slice(5));
     if (!Number.isSafeInteger(paymentId) || paymentId < 1) return sendMessage(env, chatId, "Invalid payment request.", backPlansMarkup());
@@ -149,7 +144,7 @@ export async function handleCallback(query, env) {
     if (!payment) return sendMessage(env, chatId, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
     await env.DB.prepare(
       "INSERT INTO payment_utr_sessions(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
-      "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=datetime('now')"
+      "ON CONFLICT(telegram_id) DO UPDATE SET payment_id=excluded.payment_id, updated_at=excluded.updated_at"
     ).bind(userId, paymentId).run();
     return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.", backPlansMarkup());
   }
