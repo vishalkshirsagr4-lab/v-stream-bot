@@ -4,6 +4,10 @@ import { createManualPaymentRequest } from "./payments.js";
 const home = id => ({ reply_markup: { inline_keyboard: [[{text:"🎓 Choose another course",callback_data:"member:courses"}],[{text:"❓ Help",callback_data:"help"}]] } });
 const money = n => "₹" + (Number(n || 0) / 100).toFixed(2);
 const esc = value => String(value || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const trialLimit = env => {
+  const value = Number(env.TRIAL_VIDEO_LIMIT || 5);
+  return Number.isInteger(value) && value >= 1 && value <= 20 ? value : 5;
+};
 
 export async function sendCourseList(env, chatId) {
   const r=await env.DB.prepare("SELECT id,name,description FROM courses WHERE active=1 ORDER BY id").all();
@@ -25,7 +29,7 @@ async function showCourse(env,chatId,userId,id) {
   await env.DB.prepare("INSERT INTO user_course_selection(telegram_id,course_id,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET course_id=excluded.course_id,updated_at=datetime('now')")
     .bind(String(userId),id).run();
   const trial=await env.DB.prepare("SELECT remaining FROM course_trials WHERE telegram_id=? AND course_id=?").bind(String(userId),id).first();
-  const remaining=trial ? trial.remaining : 5;
+  const remaining=trial ? trial.remaining : trialLimit(env);
   const caption="🎓 <b>"+esc(c.name)+"</b>\n\n<blockquote>"+esc(c.description || "Explore this course library.")+"</blockquote>\n\n🎁 <b>Trial videos left:</b> "+remaining;
   const buttons=[
     [{text:"🎁 Trial Videos",callback_data:"member:trial:"+id},{text:"💳 Subscription",callback_data:"member:plans:"+id}],
@@ -63,7 +67,7 @@ async function deliver(env,chatId,userId,video,courseId) {
 async function trial(env,chatId,userId,courseId) {
   const c=await env.DB.prepare("SELECT id FROM courses WHERE id=? AND active=1").bind(courseId).first();
   if (!c) return sendMessage(env,chatId,"Course unavailable.");
-  await env.DB.prepare("INSERT OR IGNORE INTO course_trials(telegram_id,course_id,remaining) VALUES (?,?,?)").bind(String(userId),courseId,Number(env.TRIAL_VIDEO_LIMIT || 5)).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO course_trials(telegram_id,course_id,remaining) VALUES (?,?,?)").bind(String(userId),courseId,trialLimit(env)).run();
   const video=await randomVideo(env.DB,userId,courseId);
   if (!video) return sendMessage(env,chatId,"No videos are available in this course yet. Please try again later.");
   const reservation=await env.DB.prepare("UPDATE course_trials SET remaining=remaining-1,updated_at=datetime('now') WHERE telegram_id=? AND course_id=? AND remaining>0 RETURNING remaining")
@@ -91,7 +95,7 @@ async function plans(env,chatId,courseId) {
   const course=await env.DB.prepare("SELECT name FROM courses WHERE id=? AND active=1").bind(courseId).first();
   if (!course) return sendMessage(env,chatId,"Course unavailable.");
   const r=await env.DB.prepare("SELECT id,name,amount_paise,duration_days FROM plans WHERE course_id=? AND active=1 ORDER BY duration_days").bind(courseId).all();
-  const rows=(r.results || []).map(p=>[{text:p.name+" · "+money(p.amount_paise)+" / "+p.duration_days+" days",callback_data:"member:buy:"+p.id}]);
+  const rows=(r.results || []).map(p=>[{text:String(p.name).slice(0,26)+" · "+money(p.amount_paise)+" / "+p.duration_days+"d",callback_data:"member:buy:"+p.id}]);
   if (!rows.length) return sendMessage(env,chatId,"No subscription plans are available for "+course.name+" yet.",{reply_markup:{inline_keyboard:[[{text:"⬅️ Back to course",callback_data:"member:course:"+courseId}]]}});
   rows.push([{text:"⬅️ Back to course",callback_data:"member:course:"+courseId}]);
   return sendMessage(env,chatId,"💳 <b>SUBSCRIPTION PLANS</b>\nCourse: <b>"+esc(course.name)+"</b>\n\n<blockquote>Choose the plan that suits you.</blockquote>",{parse_mode:"HTML",reply_markup:{inline_keyboard:rows}});
