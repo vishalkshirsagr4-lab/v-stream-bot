@@ -267,8 +267,9 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
       return true;
     }
     const paise = Math.round(rupees * 100);
-    await env.DB.prepare("INSERT INTO plans(name, amount_paise, duration_days) VALUES (?, ?, ?)")
-      .bind(name.slice(0, 50), paise, days).run();
+    const general = await env.DB.prepare("SELECT id FROM courses WHERE name='General'").first();
+    await env.DB.prepare("INSERT INTO plans(course_id, name, amount_paise, duration_days) VALUES (?, ?, ?, ?)")
+      .bind(general?.id || null, name.slice(0, 50), paise, days).run();
     await sendMessage(env, chatId, "Plan added: " + name + " – ₹" + (paise / 100).toFixed(2) + " for " + days + " days.");
     return true;
   }
@@ -297,12 +298,12 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
 
   if (command === "/videos") {
     const result = await env.DB.prepare(
-      "SELECT id, caption, created_at FROM videos ORDER BY id DESC LIMIT 30"
+      "SELECT v.id, v.caption, v.created_at, c.name AS course_name FROM videos v LEFT JOIN courses c ON c.id=v.course_id ORDER BY v.id DESC LIMIT 30"
     ).all();
     const rows = result.results || [];
     const lines = rows.map(function (v) {
       const label = (v.caption || "No caption").replace(/[\r\n]+/g, " ").slice(0, 55);
-      return "#" + v.id + " – " + label;
+      return "#" + v.id + " – [" + (v.course_name || "Unassigned") + "] " + label;
     });
     await sendMessage(env, chatId, lines.length ? "🎞 Latest indexed videos (max 30):\n" + lines.join("\n") :
       "No videos indexed yet. Add the bot as an administrator to your channel and publish a new video.");
@@ -334,8 +335,8 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
       return true;
     }
     await env.DB.prepare(
-      "INSERT INTO subscriptions(payment_id, telegram_id, plan_name, starts_at, expires_at, status) " +
-      "VALUES (NULL, ?, ?, datetime('now'), datetime('now', '+' || ? || ' days'), 'active')"
+      "INSERT INTO subscriptions(payment_id, telegram_id, course_id, plan_name, starts_at, expires_at, status) " +
+      "VALUES (NULL, ?, (SELECT id FROM courses WHERE name='General'), ?, datetime('now'), datetime('now', '+' || ? || ' days'), 'active')"
     ).bind(target, planName, days).run();
     await sendMessage(env, chatId, "Granted " + days + " days of " + planName + " access to " + target + ".");
     try {
@@ -347,31 +348,31 @@ export async function handleAdminCommand(message, env, command, args, rawText) {
   }
 
   if (command === "/checkchannel") {
-    if (!env.CHANNEL_ID) {
-      await sendMessage(env, chatId, "CHANNEL_ID is not configured yet. Create your channel, add the bot as administrator, then set the CHANNEL_ID Worker secret.");
+    const configured = await env.DB.prepare(
+      "SELECT cc.channel_id, cc.channel_title, c.id AS course_id, c.name AS course_name FROM course_channels cc JOIN courses c ON c.id=cc.course_id WHERE cc.active=1 ORDER BY c.id"
+    ).all();
+    const channels = configured.results || [];
+    if (!channels.length && env.CHANNEL_ID) channels.push({channel_id:String(env.CHANNEL_ID),course_id:null,course_name:"General"});
+    if (!channels.length) {
+      await sendMessage(env, chatId, "No channels are configured. Use /courses → open a course → Add channel. New courses do not need a Cloudflare CHANNEL_ID secret.");
       return true;
     }
-    try {
-      const channel = await telegramCall(env, "getChat", { chat_id: env.CHANNEL_ID });
-      const me = await telegramCall(env, "getMe", {});
-      const member = await telegramCall(env, "getChatMember", { chat_id: env.CHANNEL_ID, user_id: me.id });
-      const isChannelAdmin = member.status === "creator" || member.status === "administrator";
-      const canPost = isChannelAdmin && (member.status === "creator" || member.can_post_messages !== false);
-      await sendMessage(env, chatId,
-        "Channel: " + (channel.title || channel.id) + "\nChannel ID: " + channel.id +
-        "\nBot status: " + member.status +
-        "\nChannel admin access: " + (isChannelAdmin ? "yes" : "no") +
-        "\nPost permission: " + (canPost ? "available" : "not available") +
-        "\nIndexed videos: " + (await env.DB.prepare("SELECT COUNT(*) AS n FROM videos").first()).n);
-    } catch (error) {
-      console.error("Channel check failed:", error);
-      const detail = String(error && error.message ? error.message : error).slice(0, 350);
-      await sendMessage(env, chatId,
-        "Channel verification failed. Telegram says: " + detail +
-        "\n\nCheck that CHANNEL_ID is the channel's numeric ID (often starts with -100), and that this bot is a channel administrator.");
+    const me = await telegramCall(env, "getMe", {});
+    const lines = [];
+    for (const item of channels) {
+      try {
+        const channel = await telegramCall(env, "getChat", {chat_id:item.channel_id});
+        const member = await telegramCall(env, "getChatMember", {chat_id:item.channel_id,user_id:me.id});
+        const admin = member.status === "creator" || member.status === "administrator";
+        const post = admin && (member.status === "creator" || member.can_post_messages !== false);
+        const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=? AND source_channel_id=?").bind(item.course_id, String(item.channel_id)).first();
+        lines.push("🎓 "+item.course_name+"\nChannel: "+(channel.title || item.channel_title || channel.id)+" ("+channel.id+")\nBot: "+member.status+" · Admin: "+(admin?"yes":"no")+" · Post: "+(post?"yes":"no")+"\nIndexed videos: "+(count?.n || 0));
+      } catch (error) {
+        lines.push("🎓 "+item.course_name+"\nChannel ID: "+item.channel_id+"\n❌ "+String(error.message || error).slice(0,180));
+      }
     }
+    await sendMessage(env, chatId, "📡 COURSE CHANNEL CHECK\n\n"+lines.join("\n\n"));
     return true;
   }
-
   return false;
 }
