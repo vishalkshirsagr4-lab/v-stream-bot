@@ -1,0 +1,34 @@
+name: Validate V-Stream
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          for file in src/*.js; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+      - name: Validate D1 migration SQL
+        run: |
+          python3 - <<'PY'
+          import glob
+          import sqlite3
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          for path in sorted(glob.glob("migrations/*.sql")):
+              print("Applying", path)
+              with open(path, encoding="utf-8") as f:
+                  db.executescript(f.read())
+          print("All migrations applied successfully.")
+          PY
