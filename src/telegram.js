@@ -26,7 +26,7 @@ function trialLimit(env) {
 
 function welcomeMarkup(env) {
   const keyboard = [
-    [{ text: "🎓 Choose Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
+    [{ text: "📦 Choose Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
   const developerUsername = String(env.DEVELOPER_USERNAME || "").trim().replace(/^@/, "");
   if (developerUsername) keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
@@ -38,7 +38,7 @@ function backHomeMarkup(env) {
 }
 
 function backPlansMarkup() {
-  return { reply_markup: { inline_keyboard: [[{ text: "⬅️ Back to Plans", callback_data: "back:plans" }]] } };
+  return { reply_markup: { inline_keyboard: [[{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]] } };
 }
 
 function replyKeyboard() {
@@ -46,7 +46,7 @@ function replyKeyboard() {
     keyboard: [
       [{ text: "🎲 Random Video" }, { text: "👑 My Subscription" }],
       [{ text: "🎁 Trial Videos" }, { text: "💳 Subscription" }],
-      [{ text: "🎓 Choose Plan" }, { text: "❓ Help" }]
+      [{ text: "📦 Choose Plan" }, { text: "❓ Help" }]
     ],
     resize_keyboard: true,
     is_persistent: true
@@ -207,7 +207,7 @@ async function deliverRandom(env, chatId, userId) {
 
 async function showSubscription(env, chatId, userId) {
   const sub = await getActiveSubscription(env.DB, userId);
-  if (!sub) return sendMessage(env, chatId, "You don't have an active subscription. Choose Subscription to view plans.", backHomeMarkup(env));
+  if (!sub) return sendMessage(env, chatId, "You don't have an active subscription. Choose Subscription to view subscription options.", backHomeMarkup(env));
   return sendMessage(env, chatId, "👑 Active plan: " + sub.plan_name + "\nExpires: " + sub.expires_at + " UTC");
 }
 
@@ -220,7 +220,7 @@ async function showPlans(env, chatId) {
       callback_data: "buy:" + plan.id
     }];
   });
-  return sendMessage(env, chatId, "💳 Choose a subscription plan:", {
+  return sendMessage(env, chatId, "💳 Choose a subscription option:", {
     reply_markup: { inline_keyboard: [...keyboard, [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] }
   });
 }
@@ -240,7 +240,7 @@ async function startPurchase(env, chatId, userId, planId) {
         "Plan: " + request.plan.name + "\nAmount: ₹" + amount +
         "\nPayment request: #" + request.id,
       reply_markup: {
-        inline_keyboard: [[{ text: "✅ Paid — Submit UTR", callback_data: "paid:" + request.id }], [{ text: "⬅️ Back to Plans", callback_data: "back:plans" }]]
+        inline_keyboard: [[{ text: "✅ Paid — Submit UTR", callback_data: "paid:" + request.id }], [{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]]
       }
     });
   } catch (error) {
