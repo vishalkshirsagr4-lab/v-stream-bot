@@ -19,6 +19,7 @@ export async function notifyPaymentAdmins(env, paymentId, telegramId, utr) {
     "👤 User: " + name + "\n" +
     "🔗 Username: " + username + "\n" +
     "🆔 Telegram ID: " + telegramId + "\n\n" +
+    "🎓 Course: " + (payment.course_name || "General") + "\n" +
     "📦 Purchased plan: " + payment.plan_name + "\n" +
     "💰 Amount: ₹" + (payment.amount_paise / 100).toFixed(2) + "\n" +
     "📅 Duration: " + payment.duration_days + " days\n" +
@@ -88,6 +89,7 @@ export async function handleManualPaymentAdminCommand(message, env, command, arg
         "👤 User: " + (p.first_name || "Unknown") + "\n" +
         "🔗 Username: " + username + "\n" +
         "🆔 Telegram ID: " + p.telegram_id + "\n\n" +
+        "🎓 Course: " + (p.course_name || "General") + "\n" +
         "📦 Purchased plan: " + p.plan_name + "\n" +
         "💰 Amount: ₹" + (p.amount_paise / 100).toFixed(2) + "\n" +
         "📅 Duration: " + p.duration_days + " days\n" +
