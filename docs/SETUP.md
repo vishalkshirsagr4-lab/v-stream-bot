@@ -46,7 +46,7 @@ npx wrangler secret put ADMIN_IDS
 npx wrangler secret put UPI_ID
 ```
 
-OWNER_ID is your numeric Telegram user ID from /myid. The bot fails closed for admin commands if neither OWNER_ID nor ADMIN_IDS is configured. ADMIN_IDS is optional and accepts comma-separated numeric IDs for additional administrators. New course channel IDs are stored in D1 by the /courses dashboard; no per-course Cloudflare secrets are needed. CHANNEL_ID is optional and retained only as a legacy fallback for the original General course.
+OWNER_ID is your numeric Telegram user ID from /myid. The bot fails closed for admin commands if neither OWNER_ID nor ADMIN_IDS is configured. ADMIN_IDS is optional and accepts comma-separated numeric IDs for additional administrators. New plan channel IDs are stored in D1 by the /plans dashboard; no per-plan Cloudflare secrets are needed. CHANNEL_ID is optional and retained only as a legacy fallback for the original General plan.
 
 Set DEVELOPER_ID, DEVELOPER_USERNAME and BOT_USERNAME in wrangler.toml [vars]. Never place API tokens or payment secrets in [vars], GitHub files, screenshots or public messages.
 
@@ -95,7 +95,7 @@ A UTR is not proof that money was received. Never approve from a screenshot alon
 
 ## 7. Configure plans
 
-After the owner ID is set in `OWNER_ID` (or `ADMIN_IDS`), use the bot. For the new multi-course system, create plans from `/courses` → select a course → Add plan. Legacy `/addplan` adds a plan to General:
+After the owner ID is set in `OWNER_ID` (or `ADMIN_IDS`), use the bot. For the plan catalogue, create plans from `/plans` → Add plan → connect channels → add subscription options. `/courses` and `/addcourse` remain supported as legacy command aliases. `/addplan` opens plan creation:
 
 ```text
 /addplan Monthly 99 30
@@ -110,7 +110,7 @@ The example prices are only examples. Choose and confirm actual prices before sh
 
 ## 8. Owner commands
 
-- `/myid` – show your Telegram numeric user ID.\n- `/courses` and `/addcourse` – create courses and manage channels, plans, welcome media, descriptions and course availability.
+- `/myid` – show your Telegram numeric user ID.\n- `/plans` and `/addplan` – create plans and manage channels, subscription options, welcome media, descriptions and plan availability. `/courses` and `/addcourse` remain aliases.
 - `/stats` – users, videos, active subscriptions and paid payments.
 - `/broadcast MESSAGE` – queue an announcement to users.
 - `/send USER_ID MESSAGE` – message one user.
@@ -120,18 +120,18 @@ The example prices are only examples. Choose and confirm actual prices before sh
 - `/helpadmin` – owner command list.
 - `/videos` and `/removevideo ID` – inspect/remove indexed videos.
 - `/grant USER_ID DAYS [PLAN_NAME]` – grant complimentary access.
-- `/checkchannel` – verify all active course channels and bot admin status.
+- `/checkchannel` – verify all active plan channels and bot admin status.
 - `/pendingpayments`, `/approvepayment ID`, `/rejectpayment ID [REASON]` – review UPI UTR submissions.
 
 Broadcasts are processed in batches of 20 by the Worker's one-minute scheduled trigger to avoid a single long-running webhook request.
 
-## 9. Course archiving and permanent deletion
+## 9. Plan archiving and permanent deletion
 
-Open `/courses` as the owner and select a course. **Archive course** hides it from the user catalogue and disables its channel mappings and plans while preserving videos, payments and subscription history; it can be re-enabled later. **Delete permanently** asks for confirmation and removes the course's videos, channel mappings, plans and per-course trial balances. Permanent deletion is intentionally blocked when payment or subscription history exists, so financial records are not erased; archive those courses instead.
+Open `/plans` as the owner and select a plan. **Archive plan** hides it from the user catalogue and disables its channel mappings and subscription options while preserving videos, payments and subscription history; it can be re-enabled later. **Delete permanently** asks for confirmation and removes the plan's videos, channel mappings, subscription options and trial balances. Permanent deletion is intentionally blocked when payment or subscription history exists, so financial records are not erased; archive those plans instead.
 
 ## 10. Video catalogue and owner tools
 
-New video posts in each active course channel are indexed automatically when Telegram sends a `channel_post` update. The bot cannot read the channel's historical message list; repost older videos after the webhook is active. Use `/checkchannel` to verify bot permissions, `/videos` to inspect indexed entries, and `/removevideo ID` to remove an entry from random delivery. Removing a catalogue entry does not delete the original channel post.
+New video posts in each active plan channel are indexed automatically when Telegram sends a `channel_post` update. The bot cannot read the channel's historical message list; repost older videos after the webhook is active. Use `/checkchannel` to verify bot permissions, `/videos` to inspect indexed entries, and `/removevideo ID` to remove an entry from random delivery. Removing a catalogue entry does not delete the original channel post.
 
 Use `/grant USER_ID DAYS [PLAN_NAME]` only for complimentary access that you intentionally authorize.
 
