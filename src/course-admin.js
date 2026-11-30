@@ -3,7 +3,9 @@ import { isOwner } from "./auth.js";
 
 const owner = isOwner;
 const kb = rows => ({ reply_markup: { inline_keyboard: rows } });
-const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:cancelsetup"}]]);\n\nconst channelPickerKb = {
+const cancelSetupKb = kb([[{text:"✖️ Cancel setup",callback_data:"course:cancelsetup"}]]);
+
+const channelPickerKb = {
   reply_markup: {
     keyboard: [[{
       text: "📡 Select Channel from Telegram",
@@ -111,7 +113,11 @@ export async function handleCourseAdminMessage(message, env) {
   if (!s) return false;
   const chatId=message.chat.id;
   const text=String(message.text || message.caption || "").trim();
-  if (text==="/cancelcourse" || text==="/cancel") {
+  if (s.stage === "channel" && message.chat_shared?.chat_id) {
+    await connectSelectedChannel(env, adminId, chatId, s.course_id, message.chat_shared.chat_id);
+    return true;
+  }
+  if (text === "✖️ Cancel setup" || text==="/cancelcourse" || text==="/cancel") {
     await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
     await sendMessage(env,chatId,"Plan setup cancelled.");
     return true;
