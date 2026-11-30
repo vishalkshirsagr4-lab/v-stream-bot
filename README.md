@@ -6,8 +6,8 @@ A Telegram video-library bot built on **Cloudflare Workers + D1 + Telegram Bot A
 
 - Welcome greeting with Help, five-video Trial, Subscription and Random Video buttons.
 - Persistent reply keyboard with Random Video and My Subscription.
-- Five free trial deliveries per Telegram account.
-- Videos indexed automatically from new posts in your Telegram channel.
+- Five free trial deliveries per user per course.
+- Videos indexed automatically from new posts in each configured course channel.
 - Random video delivery requires an active subscription.
 - Multi-course catalogue with multiple channel sources per course, configured from Telegram admin buttons.
 - Course-specific welcome media, descriptions, subscription plans and enable/disable controls.
