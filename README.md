@@ -31,6 +31,10 @@ A Telegram video-library bot built on **Cloudflare Workers + D1 + Telegram Bot A
 8. Add videos to the channel. New channel posts are indexed automatically.
 9. Set `OWNER_ID` (or `ADMIN_IDS`) as a Worker secret. Open `/plans` as owner, create a plan, connect its channel(s), set welcome media and add subscription options. Existing General plan data, videos and subscriptions are preserved.
 
+## Developer support
+
+For help, contact [@Name_8861](https://t.me/Name_8861) from the bot Help screen or payment instructions.
+
 ## Payment review commands
 
 - `/pendingpayments` – list submitted UTRs.
