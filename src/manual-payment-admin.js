@@ -1,9 +1,7 @@
 import { sendMessage, answerCallbackQuery } from "./telegram-api.js";
 import { approveManualPayment, rejectManualPayment } from "./payments.js";
+import { isOwner, getAdminIds } from "./auth.js";
 
-function isOwner(userId, env) {
-  return (env.ADMIN_IDS || "").split(",").map(x => x.trim()).filter(Boolean).includes(String(userId));
-}
 
 export async function notifyPaymentAdmins(env, paymentId, telegramId, utr) {
   const payment = await env.DB.prepare(
