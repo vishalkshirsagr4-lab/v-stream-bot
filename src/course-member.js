@@ -109,7 +109,7 @@ async function purchase(env,chatId,userId,planId) {
     const amount=(request.plan.amount_paise/100).toFixed(2);
     const uri="upi://pay?pa="+encodeURIComponent(request.upiId)+"&pn="+encodeURIComponent(request.payeeName)+"&am="+encodeURIComponent(amount)+"&cu=INR&tn="+encodeURIComponent("V-Stream request #"+request.id);
     const qr="https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data="+encodeURIComponent(uri);
-    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"📲 Scan this QR with your UPI app. Verify payee and amount before paying.\n\n🎓 Course: "+request.course.name+"\n📦 Plan: "+request.plan.name+"\n💰 Amount: ₹"+amount+"\n🧾 Request: #"+request.id,reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[{text:"⬅️ Back to plans",callback_data:"member:plans:"+request.course.id}]]}});
+    return telegramCall(env,"sendPhoto",{chat_id:chatId,photo:qr,caption:"📲 <b>SUBSCRIPTION PAYMENT</b>\n\n🎓 Course: <b>"+esc(request.course.name)+"</b>\n📦 Plan: <b>"+esc(request.plan.name)+"</b>\n💰 Amount: <b>₹"+amount+"</b>\n🧾 Request: #"+request.id+"\n\n<blockquote>Scan with your UPI app. Verify the payee and amount before paying. Never share your UPI PIN or OTP.</blockquote>",parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"✅ Paid — Submit UTR",callback_data:"paid:"+request.id}],[{text:"⬅️ Back to plans",callback_data:"member:plans:"+request.course.id}]]}});
   } catch(e) {
     console.error("Course payment request failed:",e);
     return sendMessage(env,chatId,"Payment request could not be started. Please contact the administrator.");
