@@ -1,34 +1,46 @@
-function styleInlineKeyboard(replyMarkup) {
-  if (!replyMarkup || !Array.isArray(replyMarkup.inline_keyboard)) return replyMarkup;
+function chooseButtonStyle(button) {
+  if (!button || typeof button !== "object" || !button.text || button.style) return button;
 
-  return {
-    ...replyMarkup,
-    inline_keyboard: replyMarkup.inline_keyboard.map(row =>
-      row.map(button => {
-        if (!button || typeof button !== "object" || !button.text || button.style) return button;
+  const action = String(button.text).toLowerCase();
+  let style = "primary";
 
-        const action = (String(button.text) + " " + String(button.callback_data || "")).toLowerCase();
-        let style = "primary";
+  if (/\b(reject|delete|remove|cancel|block|revoke|deactivate|permanent|stop)\b/.test(action)) {
+    style = "danger";
+  } else if (/\b(approve|confirm|watch|play|trial|paid|submit|activate|success|verify|help|support)\b/.test(action)) {
+    style = "success";
+  }
 
-        if (/\b(reject|delete|remove|cancel|block|revoke|deactivate|permanent)\b/.test(action)) {
-          style = "danger";
-        } else if (/\b(approve|confirm|watch|play|trial|paid|submit|activate|success|verify)\b/.test(action)) {
-          style = "success";
-        }
+  return { ...button, style };
+}
 
-        return { ...button, style };
-      })
-    )
-  };
+function styleReplyMarkup(replyMarkup) {
+  if (!replyMarkup || typeof replyMarkup !== "object") return replyMarkup;
+
+  const styled = { ...replyMarkup };
+
+  if (Array.isArray(replyMarkup.inline_keyboard)) {
+    styled.inline_keyboard = replyMarkup.inline_keyboard.map(row =>
+      row.map(chooseButtonStyle)
+    );
+  }
+
+  // These are the persistent buttons displayed below the chat input field.
+  if (Array.isArray(replyMarkup.keyboard)) {
+    styled.keyboard = replyMarkup.keyboard.map(row =>
+      row.map(chooseButtonStyle)
+    );
+  }
+
+  return styled;
 }
 
 export async function telegramCall(env, method, payload) {
   if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
 
-  // Apply consistent Telegram inline-button styles centrally so every member,
-  // payment and admin screen gets the same treatment without changing callbacks.
+  // Apply consistent styles to both inline buttons and reply-keyboard buttons.
+  // Only presentation metadata changes; button text and actions remain untouched.
   const styledPayload = payload && payload.reply_markup
-    ? { ...payload, reply_markup: styleInlineKeyboard(payload.reply_markup) }
+    ? { ...payload, reply_markup: styleReplyMarkup(payload.reply_markup) }
     : payload;
 
   const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
