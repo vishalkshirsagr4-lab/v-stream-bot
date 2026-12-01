@@ -73,6 +73,7 @@ async function showCourse(env,chatId,userId,id,sourceMessage = null) {
     ? "\n\n<blockquote>🟢 <b>ACTIVE SUBSCRIPTION</b>\n" + esc(active.plan_name) + " · " + remainingDays(active.expires_at) + " day(s) left</blockquote>"
     : "";
   const caption = "📦 <b>" + esc(c.name) + "</b>\n\n<blockquote>" + esc(c.description || "Explore this plan library.") + "</blockquote>\n\n🎁 <b>Trial videos left:</b> " + remaining + subscriptionLine;
+  const displayCaption = c.welcome_text ? esc(c.welcome_text) + "\n\n🎁 <b>Trial videos left:</b> " + remaining + subscriptionLine : caption;
   const buttons = [
     [{ text: "🎁 Trial Videos", callback_data: "member:trial:" + id }, { text: "💳 Subscription", callback_data: "member:plans:" + id }],
     [{ text: "🎲 Random Video", callback_data: "member:random:" + id }, { text: "👑 My Subscriptions", callback_data: "member:subs:0" }],
@@ -83,11 +84,11 @@ async function showCourse(env,chatId,userId,id,sourceMessage = null) {
     const field = c.welcome_media_type === "photo" ? "photo" : c.welcome_media_type === "animation" ? "animation" : "video";
     try {
       await deleteSourceMessage(env, chatId, sourceMessage, true);
-      await telegramCall(env, method, { chat_id: chatId, [field]: c.welcome_media_file_id, caption: (c.welcome_text ? esc(c.welcome_text) : caption).slice(0,1024), parse_mode: "HTML", reply_markup: { inline_keyboard: buttons } });
+      await telegramCall(env, method, { chat_id: chatId, [field]: c.welcome_media_file_id, caption: displayCaption.slice(0,1024), parse_mode: "HTML", reply_markup: { inline_keyboard: buttons } });
       return;
     } catch(e) { console.error("Course welcome media failed:",e); }
   }
-  return replaceMenu(env, chatId, sourceMessage, c.welcome_text ? esc(c.welcome_text) : caption, { parse_mode: "HTML", reply_markup: { inline_keyboard: buttons } });
+  return replaceMenu(env, chatId, sourceMessage, displayCaption, { parse_mode: "HTML", reply_markup: { inline_keyboard: buttons } });
 }
 
 async function randomVideo(db,userId,courseId) {
