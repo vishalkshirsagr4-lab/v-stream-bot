@@ -105,7 +105,6 @@ async function randomVideo(db,userId,courseId) {
 async function deliver(env,chatId,userId,video,courseId) {
   const sent = await sendVideo(env,chatId,video.file_id,video.caption || "",true,{reply_markup:{inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Choose plan",callback_data:"member:courses"}]]}});
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
-  await env.DB.prepare("INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours'))").bind(String(chatId),sent.message_id).run();
   return sent;
 }
 
@@ -162,7 +161,6 @@ async function watchVideo(env,chatId,userId,courseId,videoId,page,sourceMessage 
     ]}
   });
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
-  await env.DB.prepare("INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours'))").bind(String(chatId),sent.message_id).run();
   return sent;
 }
 
