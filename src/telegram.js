@@ -45,6 +45,27 @@ function backPlansMarkup() {
   return { reply_markup: { inline_keyboard: [[{ text: "⬅️ Back to subscription options", callback_data: "back:plans" }]] } };
 }
 
+async function replaceCallbackMessage(env, query, text, extra = {}) {
+  const chatId = query.message?.chat?.id;
+  const messageId = query.message?.message_id;
+  if (chatId && messageId) {
+    try {
+      await telegramCall(env, "editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text,
+        ...(extra.parse_mode ? { parse_mode: extra.parse_mode } : {}),
+        ...(extra.reply_markup ? { reply_markup: extra.reply_markup } : {})
+      });
+      return;
+    } catch (error) {
+      if (String(error.message || error).toLowerCase().includes("message is not modified")) return;
+      try { await telegramCall(env, "deleteMessage", { chat_id: chatId, message_id: messageId }); } catch {}
+    }
+  }
+  return sendMessage(env, chatId, text, extra);
+}
+
 function replyKeyboard() {
   return {
     keyboard: [
@@ -135,26 +156,30 @@ export async function handleCallback(query, env) {
   const userId = query.from && String(query.from.id);
   if (!chatId || !userId) return;
   await upsertUser(env.DB, query.from, trialLimit(env));
-  await answerCallbackQuery(env, query.id);
+  const memberAction = String(query.data || "").startsWith("member:") || ["trial","plans","random","back:plans"].includes(String(query.data || "")) || String(query.data || "").startsWith("buy:");
+  await answerCallbackQuery(env, query.id, memberAction ? "⏳ Loading..." : undefined);
   const user = await getUser(env.DB, userId);
   if (user && user.is_blocked) return sendMessage(env, chatId, "Your access to this bot is disabled.");
   if (await handleCourseMemberCallback(query, env)) return;
   if (await handleAdminExtraCallback(query, env)) return;
 
-  if (query.data === "back:home") return sendWelcome(env, chatId);
-  if (query.data === "help") return sendMessage(env, chatId, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
+  if (query.data === "back:home") {
+    try { await telegramCall(env, "deleteMessage", { chat_id: chatId, message_id: query.message.message_id }); } catch {}
+    return sendWelcome(env, chatId);
+  }
+  if (query.data === "help") return replaceCallbackMessage(env, query, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
   if (query.data && query.data.startsWith("paid:")) {
     const paymentId = Number(query.data.slice(5));
-    if (!Number.isSafeInteger(paymentId) || paymentId < 1) return sendMessage(env, chatId, "Invalid payment request.", backPlansMarkup());
+    if (!Number.isSafeInteger(paymentId) || paymentId < 1) return replaceCallbackMessage(env, query, "Invalid payment request.", backPlansMarkup());
     const payment = await env.DB.prepare(
       "SELECT id, course_id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
     ).bind(paymentId, userId).first();
-    if (!payment) return sendMessage(env, chatId, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
+    if (!payment) return replaceCallbackMessage(env, query, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
     await env.DB.prepare(
       "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
       "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
     ).bind(userId, paymentId).run();
-    return sendMessage(env, chatId, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.\n\n💬 Need help? Contact @Name_8861", {reply_markup:{inline_keyboard:[[{text:"👨‍💻 Contact Developer",url:"https://t.me/Name_8861"}],[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
+    return replaceCallbackMessage(env, query, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.\n\n💬 Need help? Contact @Name_8861", {reply_markup:{inline_keyboard:[[{text:"👨‍💻 Contact Developer",url:"https://t.me/Name_8861"}],[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
