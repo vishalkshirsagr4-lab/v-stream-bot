@@ -34,6 +34,33 @@ function styleReplyMarkup(replyMarkup) {
   return styled;
 }
 
+async function scheduleAutoDelete(env, method, payload, result) {
+  // Track every outgoing bot message, not just video deliveries.
+  // Telegram sendMediaGroup returns an array; other send/copy/forward methods return one Message.
+  if (!env.DB || !payload || payload.chat_id == null || !result) return;
+  const messageMethods = /^(sendMessage|sendPhoto|sendVideo|sendAnimation|sendDocument|sendAudio|sendVoice|sendVideoNote|sendSticker|sendLocation|sendVenue|sendContact|sendPoll|sendDice|sendGame|copyMessage|forwardMessage)$/;
+  if (method === "sendMediaGroup") {
+    const messages = Array.isArray(result) ? result : [];
+    for (const message of messages) await scheduleOne(env, payload.chat_id, message);
+    return;
+  }
+  if (!messageMethods.test(method)) return;
+  await scheduleOne(env, payload.chat_id, result);
+}
+
+async function scheduleOne(env, chatId, message) {
+  if (!message || !message.message_id) return;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours')) " +
+      "ON CONFLICT(chat_id,message_id) DO UPDATE SET delete_at=excluded.delete_at"
+    ).bind(String(chatId), message.message_id).run();
+  } catch (error) {
+    // Sending should still succeed even if the cleanup queue is temporarily unavailable.
+    console.error("Could not schedule automatic message deletion:", error);
+  }
+}
+
 export async function telegramCall(env, method, payload) {
   if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
 
@@ -54,6 +81,7 @@ export async function telegramCall(env, method, payload) {
     error.retryAfter = data.parameters && data.parameters.retry_after;
     throw error;
   }
+  await scheduleAutoDelete(env, method, styledPayload, data.result);
   return data.result;
 }
 
