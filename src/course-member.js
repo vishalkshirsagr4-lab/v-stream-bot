@@ -75,8 +75,9 @@ async function showCourse(env,chatId,userId,id,sourceMessage = null) {
   const caption = "📦 <b>" + esc(c.name) + "</b>\n\n<blockquote>" + esc(c.description || "Explore this plan library.") + "</blockquote>\n\n🎁 <b>Trial videos left:</b> " + remaining + subscriptionLine;
   const displayCaption = c.welcome_text ? esc(c.welcome_text) + "\n\n🎁 <b>Trial videos left:</b> " + remaining + subscriptionLine : caption;
   const buttons = [
-    [{ text: "🎁 Trial Videos", callback_data: "member:trial:" + id }, { text: "💳 Subscription", callback_data: "member:plans:" + id }],
-    [{ text: "🎲 Random Video", callback_data: "member:random:" + id }, { text: "👑 My Subscriptions", callback_data: "member:subs:0" }],
+    [{ text: "▶️ Watch Videos", callback_data: "member:library:" + id + ":0", style: "success" }],
+    [{ text: "🎁 Trial Videos", callback_data: "member:trial:" + id, style: "primary" }, { text: "🎲 Random Video", callback_data: "member:random:" + id, style: "primary" }],
+    [{ text: "💳 Subscription", callback_data: "member:plans:" + id, style: "primary" }, { text: "👑 My Subscriptions", callback_data: "member:subs:0" }],
     [{ text: "📦 Switch Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
   ];
   if (c.welcome_media_file_id) {
@@ -103,6 +104,63 @@ async function randomVideo(db,userId,courseId) {
 
 async function deliver(env,chatId,userId,video,courseId) {
   const sent = await sendVideo(env,chatId,video.file_id,video.caption || "",true,{reply_markup:{inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Choose plan",callback_data:"member:courses"}]]}});
+  await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
+  await env.DB.prepare("INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours'))").bind(String(chatId),sent.message_id).run();
+  return sent;
+}
+
+async function library(env,chatId,userId,courseId,page = 0,sourceMessage = null) {
+  const active = await env.DB.prepare("SELECT 1 AS ok FROM subscriptions WHERE telegram_id=? AND course_id=? AND status='active' AND expires_at>datetime('now') LIMIT 1")
+    .bind(String(userId),courseId).first();
+  if (!active) return replaceMenu(env,chatId,sourceMessage,"🔒 This video library needs an active subscription for this plan. You can still use your free trial.",{
+    reply_markup:{inline_keyboard:[
+      [{text:"🎁 Use Trial",callback_data:"member:trial:"+courseId,style:"success"}],
+      [{text:"💳 View Subscription",callback_data:"member:plans:"+courseId,style:"primary"}],
+      [{text:"⬅️ Back to Plan",callback_data:"member:course:"+courseId}]
+    ]}
+  });
+  const course = await env.DB.prepare("SELECT name FROM courses WHERE id=? AND active=1").bind(courseId).first();
+  if (!course) return replaceMenu(env,chatId,sourceMessage,"This plan is unavailable.",home());
+  const pageSize = 8;
+  const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE course_id=?").bind(courseId).first();
+  const total = Number(count?.total || 0);
+  if (!total) return replaceMenu(env,chatId,sourceMessage,"📭 No videos are available in this plan yet.",{
+    reply_markup:{inline_keyboard:[[{text:"⬅️ Back to Plan",callback_data:"member:course:"+courseId}]]}
+  });
+  const pageCount = Math.ceil(total / pageSize);
+  const safePage = Math.min(Math.max(0,Number.isInteger(page) ? page : 0),pageCount-1);
+  const result = await env.DB.prepare("SELECT id,caption FROM videos WHERE course_id=? ORDER BY id LIMIT ? OFFSET ?")
+    .bind(courseId,pageSize,safePage*pageSize).all();
+  const videos = result.results || [];
+  const keyboard = videos.map((video,index) => [{
+    text: "▶️ " + String(safePage*pageSize+index+1).padStart(2,"0") + " · " + String(video.caption || "Video").replace(/\\s+/g," ").slice(0,34),
+    callback_data: "member:watch:"+courseId+":"+video.id+":"+safePage,
+    style: "success"
+  }]);
+  const nav = [];
+  if (safePage > 0) nav.push({text:"⬅️ Previous",callback_data:"member:library:"+courseId+":"+(safePage-1)});
+  if (safePage < pageCount-1) nav.push({text:"Next ➡️",callback_data:"member:library:"+courseId+":"+(safePage+1)});
+  if (nav.length) keyboard.push(nav);
+  keyboard.push([{text:"🎲 Random Video",callback_data:"member:random:"+courseId,style:"primary"}]);
+  keyboard.push([{text:"⬅️ Back to Plan",callback_data:"member:course:"+courseId},{text:"👑 My Subscriptions",callback_data:"member:subs:0"}]);
+  return replaceMenu(env,chatId,sourceMessage,
+    "🎬 <b>"+esc(course.name)+" · VIDEO LIBRARY</b>\\n\\n<blockquote>Choose a video to watch. Showing "+(safePage*pageSize+1)+"–"+Math.min((safePage+1)*pageSize,total)+" of "+total+" videos.</blockquote>",
+    {parse_mode:"HTML",reply_markup:{inline_keyboard:keyboard}});
+}
+
+async function watchVideo(env,chatId,userId,courseId,videoId,page,sourceMessage = null) {
+  const active = await env.DB.prepare("SELECT 1 AS ok FROM subscriptions WHERE telegram_id=? AND course_id=? AND status='active' AND expires_at>datetime('now') LIMIT 1")
+    .bind(String(userId),courseId).first();
+  if (!active) return library(env,chatId,userId,courseId,page,sourceMessage);
+  const video = await env.DB.prepare("SELECT id,file_id,caption FROM videos WHERE id=? AND course_id=?").bind(videoId,courseId).first();
+  if (!video) return library(env,chatId,userId,courseId,page,sourceMessage);
+  await deleteSourceMessage(env,chatId,sourceMessage,true);
+  const sent = await sendVideo(env,chatId,video.file_id,video.caption || "",true,{
+    reply_markup:{inline_keyboard:[
+      [{text:"📚 Back to Video List",callback_data:"member:library:"+courseId+":"+page,style:"primary"}],
+      [{text:"🎲 Random Video",callback_data:"member:random:"+courseId,style:"success"},{text:"📦 Choose Plan",callback_data:"member:courses"}]
+    ]}
+  });
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
   await env.DB.prepare("INSERT INTO scheduled_message_deletions(chat_id,message_id,delete_at) VALUES (?,?,datetime('now','+2 hours'))").bind(String(chatId),sent.message_id).run();
   return sent;
@@ -170,7 +228,8 @@ async function subscriptions(env,chatId,userId,sourceMessage = null) {
   for (const sub of rows) {
     if (!seenCourses.has(sub.course_id)) {
       seenCourses.add(sub.course_id);
-      buttons.push([{ text: "🔄 Renew / Buy More · " + String(sub.course_name || "Plan").slice(0,22), callback_data: "member:plans:" + sub.course_id }]);
+      buttons.push([{ text: "▶️ Watch Videos · " + String(sub.course_name || "Plan").slice(0,22), callback_data: "member:library:" + sub.course_id + ":0", style: "success" }]);
+      buttons.push([{ text: "🔄 Renew / Buy More · " + String(sub.course_name || "Plan").slice(0,22), callback_data: "member:plans:" + sub.course_id, style: "primary" }]);
     }
   }
   buttons.push([{ text: "📦 Browse All Plans", callback_data: "member:courses" }]);
@@ -217,6 +276,16 @@ export async function handleCourseMemberCallback(query,env) {
     await purchase(env,chatId,userId,id,sourceMessage); return true;
   }
   if (action === "subs") { await subscriptions(env,chatId,userId,sourceMessage); return true; }
+  if (action === "library") {
+    const page = Number(p[3] || 0);
+    if (!Number.isInteger(id) || id < 1 || !Number.isInteger(page) || page < 0) return true;
+    await library(env,chatId,userId,id,page,sourceMessage); return true;
+  }
+  if (action === "watch") {
+    const videoId = Number(p[3]), page = Number(p[4] || 0);
+    if (!Number.isInteger(id) || id < 1 || !Number.isInteger(videoId) || videoId < 1 || !Number.isInteger(page) || page < 0) return true;
+    await watchVideo(env,chatId,userId,id,videoId,page,sourceMessage); return true;
+  }
   if (!Number.isInteger(id) || id < 1) return true;
   if (action === "course") await showCourse(env,chatId,userId,id,sourceMessage);
   else if (action === "trial") await trial(env,chatId,userId,id,sourceMessage);
