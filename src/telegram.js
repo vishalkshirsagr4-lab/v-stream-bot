@@ -199,9 +199,6 @@ async function deliverProtectedVideo(env, chatId, userId, video) {
   await env.DB.prepare(
     "INSERT OR IGNORE INTO user_video_history(telegram_id, video_id, sent_at) VALUES (?, ?, datetime('now'))"
   ).bind(String(userId), video.id).run();
-  await env.DB.prepare(
-    "INSERT INTO scheduled_message_deletions(chat_id, message_id, delete_at) VALUES (?, ?, datetime('now', '+2 hours'))"
-  ).bind(String(chatId), sent.message_id).run();
   return sent;
 }
 
