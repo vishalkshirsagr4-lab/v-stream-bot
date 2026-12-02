@@ -1,6 +1,6 @@
 import { sendMessage } from "./telegram-api.js";
 import { getAdminIds } from "./auth.js";
-import { SUPPORT_HTML, SUPPORT_TEXT, SUPPORT_KEYBOARD } from "./support.js";
+import { SUPPORT_HTML, SUPPORT_KEYBOARD } from "./support.js";
 
 export async function createManualPaymentRequest(env, telegramId, planId) {
   if (!env.UPI_ID || !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(env.UPI_ID)) {
