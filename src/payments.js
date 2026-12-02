@@ -31,7 +31,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
   const utr = String(utrText || "").trim().toUpperCase();
   if (!Number.isSafeInteger(requestId) || requestId < 1 || !/^[A-Z0-9]{8,30}$/.test(utr)) {
     await sendMessage(env, chatId,
-      "<b>Format:</b> <code>/utr REQUEST_ID UTR_NUMBER</code>\n<blockquote>Example: <code>/utr 12 123456789012</code></blockquote>"+SUPPORT_HTML, { parse_mode: "HTML", ...SUPPORT_KEYBOARD });
+      "Please send only your UTR/reference number (8–30 letters or digits).");
     return;
   }
 
@@ -42,13 +42,19 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
     ).bind(utr, requestId, String(telegramId)).run();
 
     if (!result.meta.changes) {
+      await env.DB.prepare(
+        "DELETE FROM payment_utr_sessions_multi WHERE telegram_id=? AND payment_id=?"
+      ).bind(String(telegramId), requestId).run();
       await sendMessage(env, chatId,
-        "I couldn't match that request. Check the request ID, and make sure it hasn't already been submitted."+SUPPORT_TEXT, SUPPORT_KEYBOARD);
+        "This payment request is no longer waiting for a UTR. Please open the correct payment and tap Paid — Submit UTR again.");
       return;
     }
   } catch (error) {
     if (String(error && error.message || error).toLowerCase().includes("unique")) {
-      await sendMessage(env, chatId, "That UTR has already been submitted. Please check the number."+SUPPORT_TEXT, SUPPORT_KEYBOARD);
+      await env.DB.prepare(
+        "DELETE FROM payment_utr_sessions_multi WHERE telegram_id=? AND payment_id=?"
+      ).bind(String(telegramId), requestId).run();
+      await sendMessage(env, chatId, "That UTR has already been submitted. Please check the number.");
       return;
     }
     throw error;
@@ -56,7 +62,7 @@ export async function submitManualUtr(env, telegramId, requestIdText, utrText, c
 
   try {
     await sendMessage(env, chatId,
-      "<b>🧾 UTR received · Request #"+requestId+"</b>\n<blockquote>Your subscription is pending admin verification. It activates only after the payment is confirmed in the receiving account.</blockquote>"+SUPPORT_HTML, { parse_mode: "HTML", ...SUPPORT_KEYBOARD });
+      "<b>🧾 UTR received!</b>\nYour payment is now pending admin verification. Your subscription will activate after the payment is confirmed.", { parse_mode: "HTML" });
   } catch (error) {
     console.error("Could not acknowledge UTR submission to buyer:", error);
   }
