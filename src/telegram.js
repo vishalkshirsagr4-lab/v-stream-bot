@@ -14,11 +14,8 @@ const HELP_TEXT =
   "💳 <b>Subscription</b> — Explore available subscription options.\n" +
   "🎲 <b>Random Video</b> — Available with an active subscription.\n" +
   "👑 <b>My Subscription</b> — Check your active plan and expiry.</blockquote>\n\n" +
-  "<b>⌨️ 𝗖𝗢𝗠𝗠𝗔𝗡𝗗𝗦</b>\n" +
-  "<code>/start</code> — Open the welcome menu\n" +
-  "<code>/help</code> — Show this help\n" +
-  "<code>/commands</code> — Show member commands\n" +
-  "<code>/utr REQUEST_ID UTR_NUMBER</code> — Submit your UPI reference\n\n" +
+  "<b>⌨️ 𝗤𝗨𝗜𝗖𝗞 𝗛𝗘𝗟𝗣</b>\n" +
+  "After paying, tap <b>Paid — Submit UTR</b> and send only your UTR/reference number. No command is needed.\n\n" +
   "<blockquote>🔐 Never share your UPI PIN, OTP or banking password.\n" +
   "👨‍💻 <b>Developer Support</b> — <a href=\"https://t.me/Name_8861\">@Name_8861</a></blockquote>\n\n" +
   "<i>Administrator commands are available to authorized admins only.</i>";
@@ -122,34 +119,19 @@ export async function handleMessage(message, env) {
       return sendWelcome(env, chatId);
     }
     if (command === "/help" || command === "/commands") return sendMessage(env, chatId, HELP_TEXT, { parse_mode: "HTML", reply_markup: { inline_keyboard: [[SUPPORT_BUTTON], [{ text: "⬅️ Back to Main Menu", callback_data: "back:home" }]] } });
-    if (command === "/utr") return submitManualUtr(env, userId, args[0], args[1], chatId);
     if (await handleAdminCommand(message, env, command, args, text)) return;
     return sendMessage(env, chatId, "Unknown command. Send /help for available options.");
   }
 
   if (/^[A-Z0-9]{8,30}$/i.test(text)) {
-    const sessions = await env.DB.prepare(
-      "SELECT s.payment_id, p.plan_name, p.amount_paise " +
-      "FROM payment_utr_sessions_multi s JOIN payments p ON p.id=s.payment_id " +
+    const session = await env.DB.prepare(
+      "SELECT s.payment_id FROM payment_utr_sessions_multi s " +
+      "JOIN payments p ON p.id=s.payment_id " +
       "WHERE s.telegram_id=? AND p.telegram_id=? AND p.status='awaiting_payment' AND p.utr IS NULL " +
-      "ORDER BY s.updated_at DESC"
-    ).bind(userId, userId).all();
-    const pendingSessions = sessions.results || [];
-    if (pendingSessions.length === 1) {
-      return submitManualUtr(env, userId, String(pendingSessions[0].payment_id), text, chatId);
-    }
-    if (pendingSessions.length > 1) {
-      const requestLines = pendingSessions.map((request) =>
-        "• Request #" + request.payment_id + " — " + String(request.plan_name || "Plan") +
-        " · ₹" + (Number(request.amount_paise || 0) / 100).toFixed(2)
-      ).join("\\n");
-      return sendMessage(env, chatId,
-        "You have multiple active payment requests. Choose the matching Request ID shown on the payment QR:\\n\\n" +
-        requestLines +
-        "\\n\\nThen send:\\n<code>/utr REQUEST_ID " + text.toUpperCase() + "</code>\\n" +
-        "Example: <code>/utr " + pendingSessions[0].payment_id + " " + text.toUpperCase() + "</code>\\n\\n" +
-        "💬 Need help? Contact @Name_8861",
-        { parse_mode: "HTML" });
+      "ORDER BY s.updated_at DESC LIMIT 1"
+    ).bind(userId, userId).first();
+    if (session) {
+      return submitManualUtr(env, userId, String(session.payment_id), text, chatId);
     }
   }
 
@@ -187,11 +169,14 @@ export async function handleCallback(query, env) {
       "SELECT id, course_id FROM payments WHERE id=? AND telegram_id=? AND status='awaiting_payment'"
     ).bind(paymentId, userId).first();
     if (!payment) return replaceCallbackMessage(env, query, "This payment request is not available. Start a new subscription request if needed.", backPlansMarkup());
-    await env.DB.prepare(
-      "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
-      "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
-    ).bind(userId, paymentId).run();
-    return replaceCallbackMessage(env, query, "✅ After completing the payment, send your UTR/reference number here as a message. I’ll forward it for admin verification. Do not share your UPI PIN or OTP.\n\n💬 Need help? Contact @Name_8861", {reply_markup:{inline_keyboard:[[{text:"👨‍💻 Contact Developer",url:"https://t.me/Name_8861"}],[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM payment_utr_sessions_multi WHERE telegram_id=?").bind(userId),
+      env.DB.prepare(
+        "INSERT INTO payment_utr_sessions_multi(telegram_id, payment_id, updated_at) VALUES (?, ?, datetime('now')) " +
+        "ON CONFLICT(telegram_id,payment_id) DO UPDATE SET updated_at=datetime('now')"
+      ).bind(userId, paymentId)
+    ]);
+    return replaceCallbackMessage(env, query, "✅ Payment request selected. After completing payment, send only your UTR/reference number here. No command or Request ID is needed. Never share your UPI PIN or OTP.", {reply_markup:{inline_keyboard:[[{text:"⬅️ Back to plan options",callback_data:"member:plans:"+payment.course_id}]]}});
   }
   if (query.data && query.data.startsWith("buy:")) {
     const planId = Number(query.data.slice(4));
