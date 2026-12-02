@@ -25,10 +25,13 @@ function trialLimit(env) {
   return Number.isInteger(n) && n > 0 && n <= 20 ? n : 5;
 }
 
-function welcomeMarkup(env) {
-  const keyboard = [
-    [{ text: "📦 Choose Plan", callback_data: "member:courses" }, { text: "❓ Help", callback_data: "help" }]
-  ];
+function welcomeMarkup(env, courses = []) {
+  const keyboard = courses.map(course => [{
+    text: "📦 " + String(course.name).slice(0, 55),
+    callback_data: "member:course:" + course.id
+  }]);
+  keyboard.push([{ text: "👑 My Subscriptions", callback_data: "member:subs:0" }]);
+  keyboard.push([{ text: "❓ Help", callback_data: "help" }]);
   const developerUsername = String(env.DEVELOPER_USERNAME || DEVELOPER_USERNAME).trim().replace(/^@/, "");
   keyboard.push([{ text: "👨‍💻 Contact Developer", url: "https://t.me/" + encodeURIComponent(developerUsername) }]);
   return { inline_keyboard: keyboard };
@@ -63,38 +66,37 @@ async function replaceCallbackMessage(env, query, text, extra = {}) {
   return sendMessage(env, chatId, text, extra);
 }
 
-function replyKeyboard() {
-  return {
-    keyboard: [
-      [{ text: "🎲 Random Video" }, { text: "👑 My Subscription" }],
-      [{ text: "🎁 Trial Videos" }, { text: "💳 Subscription" }],
-      [{ text: "📦 Choose Plan" }, { text: "❓ Help" }]
-    ],
-    resize_keyboard: true,
-    is_persistent: true
-  };
-}
-
 async function sendWelcome(env, chatId) {
-  const saved = await env.DB.prepare(
-    "SELECT media_type, media_file_id, welcome_text FROM welcome_settings WHERE id=1"
-  ).first();
+  const [saved, courseResult] = await Promise.all([
+    env.DB.prepare(
+      "SELECT media_type, media_file_id, welcome_text FROM welcome_settings WHERE id=1"
+    ).first(),
+    env.DB.prepare("SELECT id,name FROM courses WHERE active=1 ORDER BY id").all()
+  ]);
   const welcomeText = saved && saved.welcome_text
     ? saved.welcome_text
-    : "🎬 Welcome to V-Stream!\n\nChoose a plan to explore its video library and subscription options.";
-  const markup = { reply_markup: welcomeMarkup(env) };
-  if (saved && saved.media_file_id) {
+    : "🎬 Welcome to V-Stream!\n\nChoose a plan below to explore its video library and subscription options.";
+  const courses = courseResult.results || [];
+  const menuText = courses.length
+    ? welcomeText + "\n\n📋 Choose a plan below:"
+    : welcomeText + "\n\n📋 No plans are available right now. Please check back later.";
+  const markup = { reply_markup: welcomeMarkup(env, courses) };
+
+  if (saved && saved.media_file_id && menuText.length <= 1024) {
     const method = saved.media_type === "photo" ? "sendPhoto" : saved.media_type === "animation" ? "sendAnimation" : "sendVideo";
     const field = saved.media_type === "photo" ? "photo" : saved.media_type === "animation" ? "animation" : "video";
-    const payload = { chat_id: chatId, [field]: saved.media_file_id };
-    if (welcomeText.length <= 1024) { payload.caption = welcomeText; payload.reply_markup = markup.reply_markup; }
-    try { await telegramCall(env, method, payload); }
-    catch (error) { console.error("Welcome media could not be sent; falling back to text:", error); await sendMessage(env, chatId, welcomeText, markup); }
-  } else {
-    await sendMessage(env, chatId, welcomeText, markup);
+    try {
+      return await telegramCall(env, method, {
+        chat_id: chatId,
+        [field]: saved.media_file_id,
+        caption: menuText,
+        reply_markup: markup.reply_markup
+      });
+    } catch (error) {
+      console.error("Welcome media could not be sent; falling back to text:", error);
+    }
   }
-  await sendMessage(env, chatId, "📋 Select a plan to continue.", { reply_markup: replyKeyboard() });
-  return sendCourseList(env, chatId);
+  return sendMessage(env, chatId, menuText, markup);
 }
 
 export async function handleMessage(message, env) {
