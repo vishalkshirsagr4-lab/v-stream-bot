@@ -129,15 +129,27 @@ export async function handleMessage(message, env) {
 
   if (/^[A-Z0-9]{8,30}$/i.test(text)) {
     const sessions = await env.DB.prepare(
-      "SELECT payment_id FROM payment_utr_sessions_multi WHERE telegram_id=? ORDER BY updated_at DESC"
-    ).bind(userId).all();
+      "SELECT s.payment_id, p.plan_name, p.amount_paise " +
+      "FROM payment_utr_sessions_multi s JOIN payments p ON p.id=s.payment_id " +
+      "WHERE s.telegram_id=? AND p.telegram_id=? AND p.status='awaiting_payment' AND p.utr IS NULL " +
+      "ORDER BY s.updated_at DESC"
+    ).bind(userId, userId).all();
     const pendingSessions = sessions.results || [];
     if (pendingSessions.length === 1) {
       return submitManualUtr(env, userId, String(pendingSessions[0].payment_id), text, chatId);
     }
     if (pendingSessions.length > 1) {
+      const requestLines = pendingSessions.map((request) =>
+        "• Request #" + request.payment_id + " — " + String(request.plan_name || "Plan") +
+        " · ₹" + (Number(request.amount_paise || 0) / 100).toFixed(2)
+      ).join("\\n");
       return sendMessage(env, chatId,
-        "You have multiple payment requests. Submit this UTR with the correct request ID using:\n/utr REQUEST_ID UTR_NUMBER");
+        "You have multiple active payment requests. Choose the matching Request ID shown on the payment QR:\\n\\n" +
+        requestLines +
+        "\\n\\nThen send:\\n<code>/utr REQUEST_ID " + text.toUpperCase() + "</code>\\n" +
+        "Example: <code>/utr " + pendingSessions[0].payment_id + " " + text.toUpperCase() + "</code>\\n\\n" +
+        "💬 Need help? Contact @Name_8861",
+        { parse_mode: "HTML" });
     }
   }
 
