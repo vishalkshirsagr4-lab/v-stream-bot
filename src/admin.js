@@ -45,8 +45,7 @@ export async function setChatCommands(env, chatId, admin) {
   ] : [
     { command: "start", description: "Open V-Stream" },
     { command: "help", description: "Show member commands" },
-    { command: "commands", description: "Show member commands" },
-    { command: "utr", description: "Submit UPI payment reference" }
+    { command: "commands", description: "Show member commands" }
   ];
   await telegramCall(env, "setMyCommands", {
     commands,
