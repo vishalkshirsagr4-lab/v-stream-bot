@@ -93,17 +93,31 @@ async function showCourse(env,chatId,userId,id,sourceMessage = null) {
 }
 
 async function randomVideo(db,userId,courseId) {
-  let v = await db.prepare("SELECT id,file_id,caption FROM videos WHERE course_id=? AND id NOT IN (SELECT video_id FROM user_video_history WHERE telegram_id=?) ORDER BY RANDOM() LIMIT 1")
+  let v = await db.prepare("SELECT id,file_id,caption,source_channel_id,channel_message_id FROM videos WHERE course_id=? AND id NOT IN (SELECT video_id FROM user_video_history WHERE telegram_id=?) ORDER BY RANDOM() LIMIT 1")
     .bind(courseId,String(userId)).first();
   if (v) return v;
   const count = await db.prepare("SELECT COUNT(*) AS n FROM videos WHERE course_id=?").bind(courseId).first();
   if (!count?.n) return null;
   await db.prepare("DELETE FROM user_video_history WHERE telegram_id=? AND video_id IN (SELECT id FROM videos WHERE course_id=?)").bind(String(userId),courseId).run();
-  return db.prepare("SELECT id,file_id,caption FROM videos WHERE course_id=? ORDER BY RANDOM() LIMIT 1").bind(courseId).first();
+  return db.prepare("SELECT id,file_id,caption,source_channel_id,channel_message_id FROM videos WHERE course_id=? ORDER BY RANDOM() LIMIT 1").bind(courseId).first();
+}
+
+async function copyVideoToMember(env, chatId, video, replyMarkup) {
+  if (video.source_channel_id && Number(video.channel_message_id) > 0) {
+    return telegramCall(env, "copyMessage", {
+      chat_id: chatId,
+      from_chat_id: video.source_channel_id,
+      message_id: Number(video.channel_message_id),
+      protect_content: true,
+      reply_markup: replyMarkup
+    });
+  }
+  // Backward compatibility for older catalogue entries without channel message metadata.
+  return sendVideo(env, chatId, video.file_id, video.caption || "", true, { reply_markup: replyMarkup });
 }
 
 async function deliver(env,chatId,userId,video,courseId) {
-  const sent = await sendVideo(env,chatId,video.file_id,video.caption || "",true,{reply_markup:{inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Choose plan",callback_data:"member:courses"}]]}});
+  const sent = await copyVideoToMember(env, chatId, video, {inline_keyboard:[[{text:"🎲 Another video",callback_data:"member:random:"+courseId},{text:"📦 Choose plan",callback_data:"member:courses"}]]});
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
   return sent;
 }
@@ -151,15 +165,13 @@ async function watchVideo(env,chatId,userId,courseId,videoId,page,sourceMessage 
   const active = await env.DB.prepare("SELECT 1 AS ok FROM subscriptions WHERE telegram_id=? AND course_id=? AND status='active' AND expires_at>datetime('now') LIMIT 1")
     .bind(String(userId),courseId).first();
   if (!active) return library(env,chatId,userId,courseId,page,sourceMessage);
-  const video = await env.DB.prepare("SELECT id,file_id,caption FROM videos WHERE id=? AND course_id=?").bind(videoId,courseId).first();
+  const video = await env.DB.prepare("SELECT id,file_id,caption,source_channel_id,channel_message_id FROM videos WHERE id=? AND course_id=?").bind(videoId,courseId).first();
   if (!video) return library(env,chatId,userId,courseId,page,sourceMessage);
   await deleteSourceMessage(env,chatId,sourceMessage,true);
-  const sent = await sendVideo(env,chatId,video.file_id,video.caption || "",true,{
-    reply_markup:{inline_keyboard:[
-      [{text:"📚 Back to Video List",callback_data:"member:library:"+courseId+":"+page,style:"primary"}],
-      [{text:"🎲 Random Video",callback_data:"member:random:"+courseId,style:"success"},{text:"📦 Choose Plan",callback_data:"member:courses"}]
-    ]}
-  });
+  const sent = await copyVideoToMember(env, chatId, video, {inline_keyboard:[
+    [{text:"📚 Back to Video List",callback_data:"member:library:"+courseId+":"+page,style:"primary"}],
+    [{text:"🎲 Random Video",callback_data:"member:random:"+courseId,style:"success"},{text:"📦 Choose Plan",callback_data:"member:courses"}]
+  ]});
   await env.DB.prepare("INSERT OR IGNORE INTO user_video_history(telegram_id,video_id,sent_at) VALUES (?,?,datetime('now'))").bind(String(userId),video.id).run();
   return sent;
 }
@@ -317,7 +329,16 @@ export async function handleCourseChannelPost(message,env) {
   if (!courseId) return false;
   const media = message.video || (message.document && String(message.document.mime_type || "").startsWith("video/") ? message.document : null);
   if (!media?.file_id) return true;
-  await env.DB.prepare("INSERT OR IGNORE INTO videos(file_id,file_unique_id,caption,channel_message_id,course_id,source_channel_id) VALUES (?,?,?,?,?,?)")
-    .bind(media.file_id,media.file_unique_id || null,message.caption || "",message.message_id,courseId,channelId).run();
+  const existing = media.file_unique_id
+    ? await env.DB.prepare("SELECT id FROM videos WHERE course_id=? AND file_unique_id=? LIMIT 1").bind(courseId,media.file_unique_id).first()
+    : null;
+  if (existing) {
+    await env.DB.prepare(
+      "UPDATE videos SET channel_message_id=?,source_channel_id=?,caption=CASE WHEN caption IS NULL OR caption='' THEN ? ELSE caption END WHERE id=?"
+    ).bind(message.message_id,channelId,message.caption || "",existing.id).run();
+  } else {
+    await env.DB.prepare("INSERT OR IGNORE INTO videos(file_id,file_unique_id,caption,channel_message_id,course_id,source_channel_id) VALUES (?,?,?,?,?,?)")
+      .bind(media.file_id,media.file_unique_id || null,message.caption || "",message.message_id,courseId,channelId).run();
+  }
   return true;
 }

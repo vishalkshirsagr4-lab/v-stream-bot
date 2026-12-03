@@ -45,6 +45,9 @@ async function scheduleAutoDelete(env, method, payload, result) {
     return;
   }
   if (!messageMethods.test(method)) return;
+  // Channel copies are the permanent course library. Only copies sent to private
+  // member chats should enter the existing two-hour auto-delete queue.
+  if (method === "copyMessage" && String(payload.chat_id).startsWith("-100")) return;
   await scheduleOne(env, payload.chat_id, result);
 }
 

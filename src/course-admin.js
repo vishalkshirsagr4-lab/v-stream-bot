@@ -74,6 +74,7 @@ async function viewCourse(env, chatId, id) {
   const channels = channelRows.map(x => "• "+(x.channel_title || x.channel_id)+" ("+x.channel_id+")"+(x.active ? "" : " [off]")).join("\n") || "None";
   const optionText = optionRows.map(x => "• #"+x.id+" "+x.name+" · ₹"+(x.amount_paise/100).toFixed(2)+" / "+x.duration_days+" days"+(x.active ? "" : " [off]")).join("\n") || "None";
   const buttons = [
+    [{text:"📤 Upload videos",callback_data:"course:upload:"+id}],
     [{text:"➕ Add channel",callback_data:"course:channel:"+id},{text:"➕ Add subscription option",callback_data:"course:plan:"+id}],
     ...channelRows.map(x=>[{text:(x.active ? "⏸ Disable " : "▶️ Enable ")+(x.channel_title || x.channel_id).slice(0,28),callback_data:"course:channeltoggle:"+x.id+":"+id},{text:"🗑",callback_data:"course:channelremove:"+x.id+":"+id}]),
     ...optionRows.map(x=>[{text:"✏️ "+x.name.slice(0,28),callback_data:"course:planedit:"+x.id+":"+id},{text:(x.active ? "⏸" : "▶️"),callback_data:"course:plantoggle:"+x.id+":"+id}]),
@@ -95,6 +96,50 @@ async function setStage(env, adminId, stage, courseId=null) {
     .bind(adminId,stage,courseId).run();
 }
 
+
+async function startVideoUpload(env, adminId, chatId, courseId, channelRowId) {
+  const channel = await env.DB.prepare(
+    "SELECT id,channel_id,channel_title FROM course_channels WHERE id=? AND course_id=? AND active=1"
+  ).bind(channelRowId, courseId).first();
+  if (!channel) {
+    await sendMessage(env, chatId, "That channel is no longer active. Open the plan and choose another channel.");
+    return false;
+  }
+
+  try {
+    const me = await telegramCall(env, "getMe", {});
+    const member = await telegramCall(env, "getChatMember", { chat_id: channel.channel_id, user_id: me.id });
+    const isAdmin = member.status === "creator" || member.status === "administrator";
+    if (!isAdmin || (member.status !== "creator" && member.can_post_messages === false)) {
+      await sendMessage(env, chatId,
+        "The bot needs channel administrator permission with Post Messages enabled in " +
+        (channel.channel_title || channel.channel_id) + ".");
+      return false;
+    }
+  } catch (error) {
+    await sendMessage(env, chatId,
+      "I could not verify channel access. Make sure the bot is an administrator with Post Messages permission.\n" +
+      String(error.message || error).slice(0, 180));
+    return false;
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO admin_course_sessions(admin_id,stage,course_id,draft_name,updated_at) " +
+    "VALUES (?,'video_upload',?,?,datetime('now')) " +
+    "ON CONFLICT(admin_id) DO UPDATE SET stage='video_upload',course_id=excluded.course_id," +
+    "draft_name=excluded.draft_name,draft_description=NULL,draft_welcome_media_type=NULL," +
+    "draft_welcome_media_file_id=NULL,updated_at=datetime('now')"
+  ).bind(adminId, courseId, String(channel.channel_id)).run();
+
+  await sendMessage(env, chatId,
+    "📤 BULK VIDEO UPLOAD ACTIVE\n\nPlan: " + (await env.DB.prepare("SELECT name FROM courses WHERE id=?").bind(courseId).first())?.name +
+    "\nChannel: " + (channel.channel_title || channel.channel_id) +
+    "\n\nNow forward or send multiple videos here — you do not need to select the plan again. " +
+    "Videos are copied directly by Telegram into the selected channel; the bot does not download them. " +
+    "\n\nSend /done when finished, or /cancelupload to stop.");
+  return true;
+}
+
 export async function handleCourseAdminCommand(message, env, command) {
   if (!owner(message.from.id,env)) return false;
   if (command === "/courses" || command === "/plans") { await dashboard(env,message.chat.id); return true; }
@@ -113,6 +158,77 @@ export async function handleCourseAdminMessage(message, env) {
   if (!s) return false;
   const chatId=message.chat.id;
   const text=String(message.text || message.caption || "").trim();
+  if (s.stage==="video_upload") {
+    if (text === "/done" || text === "/finishupload") {
+      const total = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM videos WHERE course_id=? AND source_channel_id=? AND created_at>=?"
+      ).bind(s.course_id, String(s.draft_name), s.updated_at).first();
+      await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
+      await sendMessage(env, chatId,
+        "✅ BULK UPLOAD FINISHED\n\nVideos indexed in this upload session: " + Number(total?.n || 0) +
+        "\n\nThe upload session is closed.");
+      return true;
+    }
+    if (text === "/cancelupload" || text === "/cancel") {
+      await env.DB.prepare("DELETE FROM admin_course_sessions WHERE admin_id=?").bind(adminId).run();
+      await sendMessage(env, chatId, "Bulk video upload cancelled. Videos already copied to the channel remain available.");
+      return true;
+    }
+
+    const documentIsVideo = message.document &&
+      (String(message.document.mime_type || "").toLowerCase().startsWith("video/") ||
+       /\\.(mp4|m4v|mov|mkv|webm|avi)$/i.test(String(message.document.file_name || "")));
+    const media = message.video || (documentIsVideo ? message.document : null);
+    if (!media?.file_id) {
+      await sendMessage(env, chatId, "Upload mode is active. Send one or more videos (including as files), then send /done.");
+      return true;
+    }
+
+    const channelId = String(s.draft_name || "");
+    const duplicate = media.file_unique_id
+      ? await env.DB.prepare("SELECT id FROM videos WHERE course_id=? AND file_unique_id=? LIMIT 1").bind(s.course_id, media.file_unique_id).first()
+      : await env.DB.prepare("SELECT id FROM videos WHERE course_id=? AND file_id=? LIMIT 1").bind(s.course_id, media.file_id).first();
+    if (duplicate) {
+      await sendMessage(env, chatId, "↪️ This video is already in this plan. Skipped duplicate.");
+      return true;
+    }
+
+    try {
+      const copied = await telegramCall(env, "copyMessage", {
+        chat_id: channelId,
+        from_chat_id: chatId,
+        message_id: message.message_id,
+        disable_notification: true
+      });
+      const channelMessageId = Number(copied?.message_id || 0);
+
+      if (channelMessageId > 0) {
+        const existing = media.file_unique_id
+          ? await env.DB.prepare("SELECT id FROM videos WHERE course_id=? AND file_unique_id=? LIMIT 1").bind(s.course_id, media.file_unique_id).first()
+          : null;
+        if (existing) {
+          await env.DB.prepare(
+            "UPDATE videos SET channel_message_id=?,source_channel_id=? WHERE id=?"
+          ).bind(channelMessageId, channelId, existing.id).run();
+        } else {
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO videos(file_id,file_unique_id,caption,channel_message_id,course_id,source_channel_id) VALUES (?,?,?,?,?,?)"
+          ).bind(media.file_id, media.file_unique_id || null, message.caption || "", channelMessageId, s.course_id, channelId).run();
+        }
+        await sendMessage(env, chatId,
+          "✅ Added to the selected plan: " + String(message.caption || media.file_name || "Video").replace(/[\\r\\n]+/g, " ").slice(0, 70));
+      } else {
+        // Telegram may temporarily schedule large channel posts; channel_post will index it when published.
+        await sendMessage(env, chatId, "⏳ Telegram has queued this channel post. It will be indexed when Telegram publishes it.");
+      }
+    } catch (error) {
+      console.error("Bulk course video copy failed:", error);
+      await sendMessage(env, chatId,
+        "❌ Could not copy this video. The upload session is still active.\n" +
+        String(error.message || error).slice(0, 220));
+    }
+    return true;
+  }
   if (s.stage === "channel" && message.chat_shared?.chat_id) {
     await connectSelectedChannel(env, adminId, chatId, s.course_id, message.chat_shared.chat_id);
     return true;
@@ -239,6 +355,30 @@ export async function handleCourseAdminCallback(query, env) {
   }
   if (!Number.isInteger(id) || id<1) return true;
   if (action==="view") { await viewCourse(env,chatId,id); return true; }
+  if (action==="upload") {
+    const channels = await env.DB.prepare(
+      "SELECT id,channel_id,channel_title FROM course_channels WHERE course_id=? AND active=1 ORDER BY id"
+    ).bind(id).all();
+    const rows = channels.results || [];
+    if (!rows.length) {
+      await sendMessage(env, chatId, "Connect an active private Telegram channel to this plan before uploading videos.");
+      return true;
+    }
+    if (rows.length === 1) {
+      await startVideoUpload(env, adminId, chatId, id, rows[0].id);
+      return true;
+    }
+    await sendMessage(env, chatId, "Choose which channel should store this bulk upload:", kb(
+      rows.map(row => [{text:"📡 "+String(row.channel_title || row.channel_id).slice(0,45),callback_data:"course:uploadchannel:"+id+":"+row.id}])
+    ));
+    return true;
+  }
+  if (action==="uploadchannel") {
+    const channelRowId = Number(p[3]);
+    if (!Number.isInteger(channelRowId) || channelRowId < 1) return true;
+    await startVideoUpload(env, adminId, chatId, id, channelRowId);
+    return true;
+  }
   if (action==="channel" || action==="plan" || action==="rename" || action==="desc" || action==="welcome") {
     const stage={channel:"channel",plan:"plan",rename:"rename",desc:"description",welcome:"welcome_media"}[action];
     await setStage(env,adminId,stage,id);
